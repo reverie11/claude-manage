@@ -9,7 +9,7 @@ from typing import List, Optional, Sequence, Tuple
 class Whiptail:
     """Each method returns None when the user cancels (ESC / Cancel)."""
 
-    def __init__(self, title: str = "cc-sessions"):
+    def __init__(self, title: str = "cm"):
         self.title = title
         if not shutil.which("whiptail"):
             raise RuntimeError("whiptail not found (Debian/Ubuntu: apt install whiptail)")

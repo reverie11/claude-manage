@@ -1,0 +1,110 @@
+import os
+import stat
+import subprocess
+import sys
+
+import pytest
+
+from claude_manage.app import App
+from claude_manage.procs import proc_start
+from conftest import FakeUI
+
+
+@pytest.fixture
+def fake_claude(tmp_path, monkeypatch):
+    """A `claude` on PATH that logs its cwd and arguments."""
+    bindir, log = tmp_path / "bin", tmp_path / "claude.log"
+    bindir.mkdir()
+    exe = bindir / "claude"
+    exe.write_text(f'#!/bin/sh\necho "$(pwd) $*" >> {log}\n')
+    exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    return log
+
+
+def app(fake, ui, tmp_path, **kw):
+    return App(fake.home, ui, start_dir=str(tmp_path), **kw)
+
+
+def test_resume_runs_in_project_dir(fake, tmp_path, fake_claude):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    fake.session("s1", proj)
+    ui = FakeUI("1")
+    app(fake, ui, tmp_path).resume(fake.home.sessions())
+    assert fake_claude.read_text() == f"{proj} --resume s1\n"
+
+
+def test_resume_takes_over_open_session(fake, tmp_path, fake_claude):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    fake.session("s1", proj)
+    other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        fake.register("s1", other.pid, proc_start(other.pid))
+        ui = FakeUI("1", True)                       # pick, yes close it
+        app(fake, ui, tmp_path, term_timeout=5).resume(fake.home.sessions())
+        assert other.wait(timeout=5) is not None
+        assert fake_claude.read_text() == f"{proj} --resume s1\n"
+    finally:
+        other.kill()
+        other.wait()
+
+
+def test_resume_refuses_own_session(fake, tmp_path, fake_claude):
+    fake.session("s1", tmp_path)
+    fake.register("s1", os.getpid(), proc_start(os.getpid()))
+    ui = FakeUI("1")
+    app(fake, ui, tmp_path).resume(fake.home.sessions())
+    assert "started from" in ui.messages[0]
+    assert not fake_claude.exists()
+
+
+def test_new_offers_known_dirs_and_validates_other(fake, tmp_path, fake_claude):
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    fake.session("s1", proj)
+    sessions = fake.home.sessions()
+
+    ui = FakeUI("2")
+    app(fake, ui, tmp_path).new(sessions)
+    assert [label for _, label in ui.last_items][:2] == [f"{tmp_path}   (current directory)", str(proj)]
+    assert fake_claude.read_text() == f"{proj} \n"
+
+    ui = FakeUI("o", "/does/not/exist")
+    app(fake, ui, tmp_path).new(sessions)
+    assert ui.messages == ["No such directory:\n/does/not/exist"]
+
+
+def test_rename_and_delete(fake, tmp_path):
+    fake.session("s1", tmp_path)
+    fake.session("s2", tmp_path)
+    a = app(fake, FakeUI("2", "  renamed   one "), tmp_path)
+    a.rename(fake.home.sessions())
+    assert {s.title for s in fake.home.sessions()} == {"first prompt", "renamed one"}
+
+    a.ui = FakeUI(["1", "2"], True)
+    a.delete(fake.home.sessions())
+    assert fake.home.sessions() == []
+
+
+def test_delete_skips_open_sessions(fake, tmp_path):
+    fake.session("s1", tmp_path)
+    fake.register("s1", os.getpid(), proc_start(os.getpid()))
+    ui = FakeUI(["1"])
+    app(fake, ui, tmp_path).delete(fake.home.sessions())
+    assert "Skipped" in ui.messages[0]
+    assert len(fake.home.sessions()) == 1
+
+
+def test_dry_run_changes_nothing(fake, tmp_path, fake_claude):
+    f = fake.session("s1", tmp_path)
+    before = f.read_bytes()
+    a = app(fake, FakeUI("1", "x", ["1"], True, "1"), tmp_path, dry_run=True)
+    sessions = fake.home.sessions()
+    a.rename(sessions)
+    a.delete(sessions)
+    a.resume(sessions)
+    assert f.read_bytes() == before and not fake_claude.exists()
+    assert [m.split("\n")[0] for m in a.ui.messages] == [
+        "Dry run, would rename to:", "Dry run, would delete:", f"Dry run, would run in {tmp_path}:"]

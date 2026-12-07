@@ -1,6 +1,6 @@
 # claude-manage
 
-`cc-sessions`: a terminal menu to start, resume, rename and delete Claude Code
+`cm`: a terminal menu to start, resume, rename and delete Claude Code
 sessions of **all** projects, listed by name instead of id.
 
 ```
@@ -32,16 +32,16 @@ the first prompt.
 Needs Linux (`/proc`), Python 3.9+ and `whiptail` (`apt install whiptail`).
 
 ```sh
-pipx install --editable ~/programs/claude-manage   # puts cc-sessions in ~/.local/bin
+pipx install --editable ~/programs/claude-manage   # puts cm in ~/.local/bin
 ```
 
 ## Usage
 
 ```sh
-cc-sessions                 # menu
-cc-sessions -n              # dry run: show what would happen, change nothing
-cc-sessions --claude-dir D  # use another data directory than ~/.claude
-python -m claude_manage     # same, without installing
+cm                 # menu
+cm -n              # dry run: show what would happen, change nothing
+cm --claude-dir D  # use another data directory than ~/.claude
+python -m claude_manage  # same, without installing
 ```
 
 ## Layout
@@ -52,7 +52,7 @@ python -m claude_manage     # same, without installing
 | `procs.py` | finds running Claude Code processes (`~/.claude/sessions/*.json` + `/proc`), stops them |
 | `ui.py` | whiptail dialogs |
 | `app.py` | the menu and its actions |
-| `cli.py` | `cc-sessions` entry point |
+| `cli.py` | `cm` entry point |
 
 ## Tests
 

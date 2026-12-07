@@ -121,7 +121,7 @@ class App:
         """Close the session where it is open. True when it's closed."""
         if any(p.pid in procs.ancestors() for p in s.procs):
             self.ui.message("That's the session this menu was started from.\n"
-                            "Exit it and run cc-sessions from a plain shell.")
+                            "Exit it and run cm from a plain shell.")
             return False
         where = "\n".join(p.describe() for p in s.procs)
         if not self.ui.yesno("Session is open elsewhere",

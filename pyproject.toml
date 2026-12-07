@@ -14,7 +14,7 @@ dependencies = []
 test = ["pytest"]
 
 [project.scripts]
-cc-sessions = "claude_manage.cli:main"
+cm = "claude_manage.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -1,4 +1,4 @@
-"""Command line entry point: cc-sessions."""
+"""Command line entry point: cm."""
 from __future__ import annotations
 
 import argparse
@@ -14,7 +14,7 @@ from .ui import Whiptail
 
 def main(argv: Optional[List[str]] = None) -> int:
     ap = argparse.ArgumentParser(
-        prog="cc-sessions",
+        prog="cm",
         description="Menu to start, resume, rename and delete Claude Code sessions "
                     "of all projects. Open sessions are marked RUN: they are never "
                     "renamed or deleted, and resuming one closes it where it runs "
@@ -29,7 +29,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     try:
         ui = Whiptail()
     except RuntimeError as e:
-        print(f"cc-sessions: {e}", file=sys.stderr)
+        print(f"cm: {e}", file=sys.stderr)
         return 1
     try:
         App(ClaudeHome(args.claude_dir), ui, dry_run=args.dry_run).run()

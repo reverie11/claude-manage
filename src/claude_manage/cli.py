@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__, banner, config
+from . import __version__, banner, config, palette
 from .app import App
 from .store import ClaudeHome
 from .ui import Whiptail
@@ -26,12 +26,17 @@ def main(argv: Optional[List[str]] = None) -> int:
     ap.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = ap.parse_args(argv)
 
+    cfg = config.load()
     try:
-        ui = Whiptail()
+        colors = palette.newt_colors(cfg, [config.config_dir() / "palettes"])
+    except ValueError as e:
+        print(f"cm: {e}", file=sys.stderr)
+        return 1
+    try:
+        ui = Whiptail(colors=colors)
     except RuntimeError as e:
         print(f"cm: {e}", file=sys.stderr)
         return 1
-    cfg = config.load()
     font = banner.resolve_font(cfg["font"], [config.config_dir() / "fonts", config.config_dir()])
     art = banner.render("Claude\nManage", font)
     try:

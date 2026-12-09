@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -13,17 +14,26 @@ def config_dir() -> Path:
     return Path(base) / "claude-manage"
 
 
+def parse(text: str) -> Dict[str, str]:
+    """`key = value` lines. A line starting with # is a comment, and so is
+    ` # ...` after a value; `#ff8700` is a value, not a comment."""
+    out = {}
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("#"):
+            continue
+        line = re.split(r"\s#(?:\s|$)", line, 1)[0]
+        if "=" in line:
+            key, value = line.split("=", 1)
+            out[key.strip().lower()] = value.strip().strip("\"'")
+    return out
+
+
 def load(path: Optional[Path] = None) -> Dict[str, str]:
-    """Read `key = value` lines; `#` starts a comment. Missing file: defaults."""
+    """The settings file over the defaults. Missing file: defaults."""
     path = path or config_dir() / "config"
-    cfg = dict(DEFAULTS)
     try:
         text = path.read_text()
     except OSError:
-        return cfg
-    for line in text.splitlines():
-        line = line.split("#", 1)[0].strip()
-        if "=" in line:
-            key, value = line.split("=", 1)
-            cfg[key.strip().lower()] = value.strip().strip("\"'")
-    return cfg
+        text = ""
+    return {**DEFAULTS, **parse(text)}

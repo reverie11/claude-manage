@@ -1,6 +1,7 @@
 """Thin wrapper around whiptail dialogs."""
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from typing import List, Optional, Sequence, Tuple
@@ -9,8 +10,13 @@ from typing import List, Optional, Sequence, Tuple
 class Whiptail:
     """Each method returns None when the user cancels (ESC / Cancel)."""
 
-    def __init__(self, title: str = "cm"):
+    def __init__(self, title: str = "cm", colors: Optional[str] = None):
+        """colors: NEWT_COLORS for whiptail; None keeps the environment's."""
         self.title = title
+        self.env = None
+        if colors:
+            # slang only sends #rrggbb colors when it knows the terminal does 24-bit
+            self.env = {**os.environ, "NEWT_COLORS": colors, "COLORTERM": "truecolor"}
         if not shutil.which("whiptail"):
             raise RuntimeError("whiptail not found (Debian/Ubuntu: apt install whiptail)")
 
@@ -20,7 +26,8 @@ class Whiptail:
         return sz.lines, sz.columns
 
     def _run(self, *args: str) -> Tuple[int, str]:
-        r = subprocess.run(["whiptail", *args], stderr=subprocess.PIPE, text=True)
+        r = subprocess.run(["whiptail", *args], stderr=subprocess.PIPE, text=True,
+                           env=self.env)
         return r.returncode, r.stderr
 
     def menu(self, title: str, text: str, items: Sequence[Tuple[str, str]],

@@ -30,3 +30,15 @@ def test_resize_reopens_the_dialog(tmp_path, monkeypatch):
         timer.cancel()
     assert builds == [0, 1]
     assert signal.getsignal(signal.SIGWINCH) in (signal.SIG_DFL, None)
+
+
+def test_vim_keys():
+    from claude_manage.ui import vim_keys
+    assert vim_keys(b"j") == b"\x1b[B" and vim_keys(b"k") == b"\x1b[A"
+    assert vim_keys(b"h") == b"\x1b[D" and vim_keys(b"l") == b"\x1b[C"
+    assert vim_keys(b"gG") == b"\x1b[1~\x1b[4~"
+    assert vim_keys(b"q") == b"\x1b"
+    assert vim_keys(b"\x04\x15") == b"\x1b[6~\x1b[5~"     # Ctrl-D, Ctrl-U
+    assert vim_keys(b" \r\t") == b" \r\t"                   # space, enter, tab as is
+    assert vim_keys(b"\x1b[A") == b"\x1b[A"                 # arrow key untouched
+    assert vim_keys(b"\x1bj") == b"\x1bj"                   # Alt-j untouched

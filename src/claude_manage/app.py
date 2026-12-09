@@ -13,8 +13,10 @@ from .store import ClaudeHome, Session, human, short
 
 class App:
     def __init__(self, home: ClaudeHome, ui, dry_run: bool = False,
-                 start_dir: Optional[str] = None, term_timeout: float = 10):
+                 start_dir: Optional[str] = None, term_timeout: float = 10,
+                 banner: Optional[str] = None):
         self.home = home
+        self.banner = banner
         self.ui = ui
         self.dry = dry_run
         self.start_dir = start_dir or os.getcwd()
@@ -26,16 +28,18 @@ class App:
             "new": self.new, "resume": self.resume,
             "delete": self.delete, "rename": self.rename,
         }
+        items = [
+            ("new", "New session"),
+            ("resume", "Resume a session"),
+            ("delete", "Delete sessions"),
+            ("rename", "Rename a session"),
+            ("quit", "Quit"),
+        ]
         while True:
             sessions = self.home.sessions()
             title = f"Claude Code sessions ({len(sessions)})" + (" [dry run]" if self.dry else "")
-            choice = self.ui.menu(title, "What do you want to do?", [
-                ("new", "New session"),
-                ("resume", "Resume a session"),
-                ("delete", "Delete sessions"),
-                ("rename", "Rename a session"),
-                ("quit", "Quit"),
-            ], compact=True)
+            choice = self.ui.menu(title, self.with_banner("What do you want to do?", len(items)),
+                                  items, compact=True)
             if choice in (None, "quit"):
                 return
             if not sessions and choice != "new":
@@ -44,6 +48,18 @@ class App:
             actions[choice](sessions)
 
     # ---- helpers -----------------------------------------------------
+    def with_banner(self, text: str, n_items: int) -> str:
+        """text under the banner, if the banner fits the terminal."""
+        if not self.banner:
+            return text
+        rows, cols = self.ui.size()
+        lines = self.banner.split("\n")
+        # menu box: borders, text, blank line, items, buttons
+        bw = max(map(len, lines))
+        if bw + 8 > cols or len(lines) + n_items + 13 > rows:
+            return text
+        return f"{self.banner}\n\n{text.center(bw).rstrip()}"
+
     def labels(self, sessions: Sequence[Session]) -> List[Tuple[str, str]]:
         """One line per session: [RUN] name  |  date size project."""
         _, cols = self.ui.size()

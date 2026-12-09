@@ -28,7 +28,15 @@ class Whiptail:
         h, cols = self.size()
         n = len(items)
         if compact:
-            height, width, rows = min(h - 2, n + 9), min(cols - 4, 60), n
+            # roomy box with the text block centered in it
+            lines = text.split("\n")
+            tw = max(map(len, lines))
+            width = min(cols - 4, max(80, tw + 24))
+            pad = " " * max(0, (width - 4 - tw) // 2)
+            text = "\n".join(pad + line if line else line for line in ["", *lines])
+            height = min(h - 2, n + 9 + len(lines))
+            rows = n
+            items = [(tag, "    " + label) for tag, label in items]   # gap after the tag
         else:
             height, width, rows = h - 2, cols - 4, max(5, min(n, h - 10))
         flat = [x for pair in items for x in pair]

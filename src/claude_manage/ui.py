@@ -27,6 +27,7 @@ class Whiptail:
     """
 
     SETTLE = 0.15   # seconds without resize events before redrawing
+    PAD = 2         # spaces left and right of each main-menu label
 
     def __init__(self, title: str = "cm", colors: Optional[str] = None):
         """colors: NEWT_COLORS for whiptail; None keeps the environment's."""
@@ -94,11 +95,15 @@ class Whiptail:
                 txt = "\n".join(pad + line if line else line for line in ["", *lines])
                 height = min(h - 2, n + 9 + len(lines))
                 rows = n
-                its = [(tag, "    " + label) for tag, label in its]   # gap after the tag
+                # labels padded to one width, so the highlight bar has room around the text
+                lw = max(len(label) for _, label in its)
+                its = [(tag, f"{' ' * self.PAD}{label:<{lw}}{' ' * self.PAD}") for tag, label in its]
             else:
                 height, width, rows = h - 2, cols - 4, max(5, min(n, h - 10))
             flat = [x for pair in its for x in pair]
-            return ["--title", title, "--menu", txt, str(height), str(width), str(rows), *flat]
+            notags = ["--notags"] if compact else []   # labels only
+            return ["--title", title, *notags, "--menu", txt,
+                    str(height), str(width), str(rows), *flat]
         rc, out = self._show(build)
         return out.strip() if rc == 0 and out.strip() else None
 

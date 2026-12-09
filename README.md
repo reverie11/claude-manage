@@ -24,6 +24,12 @@ Claude Code sessions (6)
 Claude Code runs as a child process: when you exit it you are back in the
 menu. Open sessions are marked `RUN`; they are never renamed or deleted.
 
+Keys: arrows, or vim keys in lists and buttons: `j`/`k` down/up, `g`/`G`
+first/last, `Ctrl-D`/`Ctrl-U` (or `Ctrl-F`/`Ctrl-B`) page down/up, `h`/`l`
+between buttons. Text fields take every key as typed. Space ticks an item in
+the delete list, Enter confirms, Esc or `q` goes back (out of the main menu:
+quits), Ctrl-C quits.
+
 Resizing the terminal redraws the open dialog at the new size (whiptail
 can't resize a dialog itself, so it is reopened; a highlight, checked items
 or typed text in it start over).

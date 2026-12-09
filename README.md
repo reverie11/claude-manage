@@ -61,6 +61,55 @@ then `~/.config/claude-manage/`, then the fonts bundled with claude-manage
 then figlet's own font directory (`figlet -I2`). The banner is left out when
 figlet or the font is missing, or when the terminal is too small for it.
 
+### Colors
+
+```ini
+palette = claude                    # dark, claude, or your own
+color.title = #ffffff,#1e1e1e       # optional: change single elements on top
+```
+
+Without `palette` or `color.` lines whiptail keeps its own colors (and
+`$NEWT_COLORS`). `dark` is neutral grays, `claude` is `dark` with Claude's
+orange `#d97757`.
+
+**Your own palette**: a file `~/.config/claude-manage/palettes/NAME.conf`,
+used with `palette = NAME`:
+
+```ini
+# ocean: blue accents
+base = dark                         # optional: start from another palette
+title         = #5fafff,#1e1e1e
+border        = #00afff,#1e1e1e
+actsellistbox = #000000,#5fafff
+```
+
+Each line is `element = #foreground,#background`, in hex (`#rrggbb` or
+`#rgb`). Elements that neither the palette nor its base set are taken from
+the bundled `dark`, which sets them all, so every color on screen is one you
+chose and none comes from the terminal's theme. A palette with the name of a
+bundled one replaces it; to start from a bundled palette, copy it from
+`src/claude_manage/palettes/`.
+
+Hex colors need a terminal with 24-bit color; `cm` tells whiptail it has
+one (`COLORTERM=truecolor`). Under tmux, its `terminal-features` (or
+`terminal-overrides`) must include `RGB` for your outer terminal.
+
+Elements:
+
+| Element | Colors |
+|---|---|
+| `root` | screen background |
+| `window`, `border`, `shadow`, `title` | the dialog box |
+| `textbox` | banner and prompt text |
+| `sellistbox` / `actsellistbox` | menu items / the highlighted one |
+| `checkbox` / `actcheckbox` | delete list items / the highlighted one |
+| `entry`, `disentry` | text fields |
+| `compactbutton` | `<Ok>` `<Cancel>` |
+| `listbox`, `actlistbox`, `button`, `actbutton`, `label`, `acttextbox`, `roottext`, `helpline`, `emptyscale`, `fullscale` | other newt widgets |
+
+A typo in a palette or element name, or a color that isn't hex, stops `cm`
+with an error naming it.
+
 ## Layout
 
 | Module | Role |
@@ -71,6 +120,7 @@ figlet or the font is missing, or when the terminal is too small for it.
 | `app.py` | the menu and its actions |
 | `banner.py` | figlet banner, font lookup |
 | `config.py` | reads `~/.config/claude-manage/config` |
+| `palette.py` | color palettes (`palettes/*.conf`), `NEWT_COLORS` for whiptail |
 | `cli.py` | `cm` entry point |
 
 ## Tests

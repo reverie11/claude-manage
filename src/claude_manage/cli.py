@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__
+from . import __version__, banner, config
 from .app import App
 from .store import ClaudeHome
 from .ui import Whiptail
@@ -31,8 +31,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     except RuntimeError as e:
         print(f"cm: {e}", file=sys.stderr)
         return 1
+    cfg = config.load()
+    font = banner.resolve_font(cfg["font"], [config.config_dir() / "fonts", config.config_dir()])
+    art = banner.render("Claude\nManage", font)
     try:
-        App(ClaudeHome(args.claude_dir), ui, dry_run=args.dry_run).run()
+        App(ClaudeHome(args.claude_dir), ui, dry_run=args.dry_run, banner=art).run()
     except KeyboardInterrupt:
         return 130
     return 0

@@ -30,6 +30,8 @@ the first prompt.
 ## Install
 
 Needs Linux (`/proc`), Python 3.9+ and `whiptail` (`apt install whiptail`).
+`figlet` (`apt install figlet`) is optional: with it, the main menu shows a
+"Claude Manage" banner.
 
 ```sh
 pipx install --editable ~/programs/claude-manage   # puts cm in ~/.local/bin
@@ -44,6 +46,21 @@ cm --claude-dir D  # use another data directory than ~/.claude
 python -m claude_manage  # same, without installing
 ```
 
+## Configuration
+
+`~/.config/claude-manage/config` (or `$XDG_CONFIG_HOME/claude-manage/config`):
+
+```ini
+# figlet font of the banner: a name or a path to a .flf file
+font = ANSI Shadow
+```
+
+A font name is looked up as `<name>.flf` in `~/.config/claude-manage/fonts/`,
+then `~/.config/claude-manage/`, then the fonts bundled with claude-manage
+(ANSI Shadow and the smaller Calvin S, from [xero/figlet-fonts](https://github.com/xero/figlet-fonts)),
+then figlet's own font directory (`figlet -I2`). The banner is left out when
+figlet or the font is missing, or when the terminal is too small for it.
+
 ## Layout
 
 | Module | Role |
@@ -52,6 +69,8 @@ python -m claude_manage  # same, without installing
 | `procs.py` | finds running Claude Code processes (`~/.claude/sessions/*.json` + `/proc`), stops them |
 | `ui.py` | whiptail dialogs |
 | `app.py` | the menu and its actions |
+| `banner.py` | figlet banner, font lookup |
+| `config.py` | reads `~/.config/claude-manage/config` |
 | `cli.py` | `cm` entry point |
 
 ## Tests

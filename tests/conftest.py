@@ -54,10 +54,12 @@ class FakeUI:
         return self.answers.pop(0) if self.answers else default
 
     def menu(self, title, text, items, compact=False):
-        self.last_items = items
+        self.last_text = text() if callable(text) else text
+        self.last_items = items() if callable(items) else items
         return self._next("menu", title)
 
     def checklist(self, title, text, items):
+        self.last_items = items() if callable(items) else items
         return self._next("checklist", title)
 
     def yesno(self, title, text):

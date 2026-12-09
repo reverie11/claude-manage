@@ -38,7 +38,7 @@ class App:
         while True:
             sessions = self.home.sessions()
             title = f"Claude Code sessions ({len(sessions)})" + (" [dry run]" if self.dry else "")
-            choice = self.ui.menu(title, self.with_banner("What do you want to do?", len(items)),
+            choice = self.ui.menu(title, lambda: self.with_banner("What do you want to do?", len(items)),
                                   items, compact=True)
             if choice in (None, "quit"):
                 return
@@ -75,7 +75,7 @@ class App:
 
     def pick(self, sessions: List[Session], title: str, verb: str) -> Optional[Session]:
         tag = self.ui.menu(title, f"ENTER = {verb} the highlighted session, ESC = back.",
-                           self.labels(sessions))
+                           lambda: self.labels(sessions))
         return sessions[int(tag) - 1] if tag else None
 
     def run_claude(self, args: List[str], cwd: str) -> None:
@@ -183,7 +183,7 @@ class App:
             "Delete sessions",
             "SPACE = select, ENTER = delete selected, ESC = back.\n"
             "RUN = session is open right now (won't be deleted).",
-            self.labels(sessions))
+            lambda: self.labels(sessions))
         if not tags:
             return
         chosen = [sessions[int(t) - 1] for t in tags]

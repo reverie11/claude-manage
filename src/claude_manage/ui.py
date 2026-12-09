@@ -3,12 +3,30 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
-from typing import List, Optional, Sequence, Tuple
+import sys
+import termios
+import time
+from typing import Callable, List, Optional, Sequence, Tuple, TypeVar, Union
+
+T = TypeVar("T")
+Lazy = Union[T, Callable[[], T]]   # a value, or a function giving it for the current size
+
+
+def _get(x: Lazy[T]) -> T:
+    return x() if callable(x) else x
 
 
 class Whiptail:
-    """Each method returns None when the user cancels (ESC / Cancel)."""
+    """Each method returns None when the user cancels (ESC / Cancel).
+
+    whiptail sizes a dialog once, when it starts. When the terminal is resized
+    while a dialog is open, the dialog is closed and shown again at the new
+    size: text and items may be functions, called again for each showing.
+    """
+
+    SETTLE = 0.15   # seconds without resize events before redrawing
 
     def __init__(self, title: str = "cm", colors: Optional[str] = None):
         """colors: NEWT_COLORS for whiptail; None keeps the environment's."""
@@ -26,53 +44,94 @@ class Whiptail:
         return sz.lines, sz.columns
 
     def _run(self, *args: str) -> Tuple[int, str]:
-        r = subprocess.run(["whiptail", *args], stderr=subprocess.PIPE, text=True,
-                           env=self.env)
-        return r.returncode, r.stderr
+        return self._show(lambda: list(args))
 
-    def menu(self, title: str, text: str, items: Sequence[Tuple[str, str]],
+    def _show(self, build: Callable[[], List[str]]) -> Tuple[int, str]:
+        """Run whiptail with build()'s arguments; on resize, rebuild and rerun."""
+        resized = False
+
+        def on_winch(*_):
+            nonlocal resized
+            resized = True
+
+        tty = sys.stdin.fileno() if sys.stdin.isatty() else None
+        saved = termios.tcgetattr(tty) if tty is not None else None
+        old = signal.signal(signal.SIGWINCH, on_winch)
+        try:
+            while True:
+                resized = False
+                p = subprocess.Popen(["whiptail", *build()], stderr=subprocess.PIPE,
+                                     text=True, env=self.env)
+                while True:
+                    try:
+                        _, err = p.communicate(timeout=0.05)
+                        return p.returncode, err
+                    except subprocess.TimeoutExpired:
+                        if resized:
+                            break
+                p.terminate()
+                p.communicate()
+                if saved is not None:   # whiptail had no chance to restore the tty
+                    termios.tcsetattr(tty, termios.TCSADRAIN, saved)
+                while resized:          # wait for the resizing to stop
+                    resized = False
+                    time.sleep(self.SETTLE)
+        finally:
+            signal.signal(signal.SIGWINCH, old)
+
+    def menu(self, title: str, text: Lazy[str], items: Lazy[Sequence[Tuple[str, str]]],
              compact: bool = False) -> Optional[str]:
-        h, cols = self.size()
-        n = len(items)
-        if compact:
-            # roomy box with the text block centered in it
-            lines = text.split("\n")
-            tw = max(map(len, lines))
-            width = min(cols - 4, max(80, tw + 24))
-            pad = " " * max(0, (width - 4 - tw) // 2)
-            text = "\n".join(pad + line if line else line for line in ["", *lines])
-            height = min(h - 2, n + 9 + len(lines))
-            rows = n
-            items = [(tag, "    " + label) for tag, label in items]   # gap after the tag
-        else:
-            height, width, rows = h - 2, cols - 4, max(5, min(n, h - 10))
-        flat = [x for pair in items for x in pair]
-        rc, out = self._run("--title", title, "--menu", text,
-                            str(height), str(width), str(rows), *flat)
+        def build() -> List[str]:
+            h, cols = self.size()
+            txt, its = _get(text), list(_get(items))
+            n = len(its)
+            if compact:
+                # roomy box with the text block centered in it
+                lines = txt.split("\n")
+                tw = max(map(len, lines))
+                width = min(cols - 4, max(80, tw + 24))
+                pad = " " * max(0, (width - 4 - tw) // 2)
+                txt = "\n".join(pad + line if line else line for line in ["", *lines])
+                height = min(h - 2, n + 9 + len(lines))
+                rows = n
+                its = [(tag, "    " + label) for tag, label in its]   # gap after the tag
+            else:
+                height, width, rows = h - 2, cols - 4, max(5, min(n, h - 10))
+            flat = [x for pair in its for x in pair]
+            return ["--title", title, "--menu", txt, str(height), str(width), str(rows), *flat]
+        rc, out = self._show(build)
         return out.strip() if rc == 0 and out.strip() else None
 
-    def checklist(self, title: str, text: str,
-                  items: Sequence[Tuple[str, str]]) -> Optional[List[str]]:
-        h, cols = self.size()
-        flat = [x for tag, label in items for x in (tag, label, "OFF")]
-        rc, out = self._run("--title", title, "--separate-output", "--checklist", text,
-                            str(h - 2), str(cols - 4), str(max(5, min(len(items), h - 10))),
-                            *flat)
+    def checklist(self, title: str, text: Lazy[str],
+                  items: Lazy[Sequence[Tuple[str, str]]]) -> Optional[List[str]]:
+        def build() -> List[str]:
+            h, cols = self.size()
+            its = list(_get(items))
+            flat = [x for tag, label in its for x in (tag, label, "OFF")]
+            return ["--title", title, "--separate-output", "--checklist", _get(text),
+                    str(h - 2), str(cols - 4), str(max(5, min(len(its), h - 10))), *flat]
+        rc, out = self._show(build)
         return out.split() if rc == 0 else None
 
     def yesno(self, title: str, text: str) -> bool:
-        h, cols = self.size()
-        rc, _ = self._run("--title", title, "--yesno", text,
-                          str(min(h - 2, text.count("\n") + 8)), str(cols - 4))
+        def build() -> List[str]:
+            h, cols = self.size()
+            return ["--title", title, "--yesno", text,
+                    str(min(h - 2, text.count("\n") + 8)), str(cols - 4)]
+        rc, _ = self._show(build)
         return rc == 0
 
     def input(self, title: str, text: str, default: str = "") -> Optional[str]:
-        h, cols = self.size()
-        rc, out = self._run("--title", title, "--inputbox", text,
-                            str(text.count("\n") + 8), str(cols - 4), default)
+        def build() -> List[str]:
+            h, cols = self.size()
+            return ["--title", title, "--inputbox", text,
+                    str(text.count("\n") + 8), str(cols - 4), default]
+        rc, out = self._show(build)
         return out if rc == 0 else None
 
     def message(self, text: str) -> None:
-        h, cols = self.size()
-        self._run("--title", self.title, "--msgbox", text,
-                  str(min(h - 2, text.count("\n") + 8)), str(cols - 4))
+        def build() -> List[str]:
+            h, cols = self.size()
+            return ["--title", self.title, "--msgbox", text,
+                    str(min(h - 2, text.count("\n") + 8)), str(cols - 4)]
+        self._show(build)

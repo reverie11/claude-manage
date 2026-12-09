@@ -24,6 +24,10 @@ Claude Code sessions (6)
 Claude Code runs as a child process: when you exit it you are back in the
 menu. Open sessions are marked `RUN`; they are never renamed or deleted.
 
+Resizing the terminal redraws the open dialog at the new size (whiptail
+can't resize a dialog itself, so it is reopened; a highlight, checked items
+or typed text in it start over).
+
 Session names: the `/rename` title, else Claude Code's automatic title, else
 the first prompt.
 

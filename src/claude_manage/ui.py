@@ -169,7 +169,7 @@ class Whiptail:
         return p.returncode, p.stderr.read().decode(errors="replace")
 
     def menu(self, title: str, text: Lazy[str], items: Lazy[Sequence[Tuple[str, str]]],
-             compact: bool = False) -> Optional[str]:
+             compact: bool = False, notags: bool = False) -> Optional[str]:
         def build() -> List[str]:
             h, cols = self.size()
             txt, its = _get(text), list(_get(items))
@@ -189,8 +189,8 @@ class Whiptail:
             else:
                 height, width, rows = h - 2, cols - 4, max(5, min(n, h - 10))
             flat = [x for pair in its for x in pair]
-            notags = ["--notags"] if compact else []   # labels only
-            return ["--title", title, *notags, "--menu", txt,
+            hide = ["--notags"] if compact or notags else []   # labels only
+            return ["--title", title, *hide, "--menu", txt,
                     str(height), str(width), str(rows), *flat]
         rc, out = self._show(build)
         return out.strip() if rc == 0 and out.strip() else None
@@ -201,7 +201,7 @@ class Whiptail:
             h, cols = self.size()
             its = list(_get(items))
             flat = [x for tag, label in its for x in (tag, label, "OFF")]
-            return ["--title", title, "--separate-output", "--checklist", _get(text),
+            return ["--title", title, "--notags", "--separate-output", "--checklist", _get(text),
                     str(h - 2), str(cols - 4), str(max(5, min(len(its), h - 10))), *flat]
         rc, out = self._show(build)
         return out.split() if rc == 0 else None

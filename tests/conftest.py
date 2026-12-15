@@ -53,7 +53,7 @@ class FakeUI:
         self.shown.append((kind, title))
         return self.answers.pop(0) if self.answers else default
 
-    def menu(self, title, text, items, compact=False):
+    def menu(self, title, text, items, compact=False, notags=False):
         self.last_text = text() if callable(text) else text
         self.last_items = items() if callable(items) else items
         return self._next("menu", title)

@@ -71,12 +71,13 @@ class App:
         return f"{self.banner}\n\n{text.center(bw).rstrip()}"
 
     def labels(self, sessions: Sequence[Session]) -> List[Tuple[str, str]]:
-        """One line per session: [RUN] name  |  date size project."""
+        """One line per session: [RUN] name  |  date size project. The [RUN]
+        column is there, blank, for closed sessions too, so names line up."""
         _, cols = self.ui.size()
         width = max(60, cols - 14)
         out = []
         for i, s in enumerate(sessions, 1):
-            tag = "RUN " if s.live else ""
+            tag = "[RUN] " if s.live else "      "
             meta = f"{s.date}  {human(s.size):>5}  {s.project}"
             room = max(10, width - len(meta) - len(tag) - 4)
             name = s.title if len(s.title) <= room else s.title[:room - 1] + "…"
@@ -85,7 +86,7 @@ class App:
 
     def pick(self, sessions: List[Session], title: str, verb: str) -> Optional[Session]:
         tag = self.ui.menu(title, f"ENTER = {verb} the highlighted session, ESC = back.",
-                           lambda: self.labels(sessions))
+                           lambda: self.labels(sessions), notags=True)
         return sessions[int(tag) - 1] if tag else None
 
     def run_claude(self, args: List[str], cwd: str) -> None:
@@ -241,7 +242,7 @@ class App:
         tags = self.ui.checklist(
             "Delete sessions",
             "SPACE = select, ENTER = delete selected, ESC = back.\n"
-            "RUN = session is open right now (won't be deleted).",
+            "[RUN] = session is open right now (won't be deleted).",
             lambda: self.labels(sessions))
         if not tags:
             return

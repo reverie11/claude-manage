@@ -162,3 +162,23 @@ def test_continue_with_every_session_open(fake, tmp_path, fake_claude):
     ui = FakeUI()
     app(fake, ui, tmp_path).continue_last(fake.home.sessions())
     assert ui.messages == ["Every session is open right now."] and not fake_claude.exists()
+
+
+def test_session_columns_line_up(fake, tmp_path):
+    fake.session("s1", tmp_path / "p", [{"type": "custom-title", "customTitle": "short", "sessionId": "s1"}])
+    fake.session("s2", tmp_path / "project-with-a-long-name", [
+        {"type": "custom-title", "customTitle": "a much longer session name", "sessionId": "s2"}])
+    fake.register("s2", os.getpid(), proc_start(os.getpid()))
+    rows = [label for _, label in app(fake, FakeUI(), tmp_path).labels(fake.home.sessions())]
+    assert len({r.index("|") for r in rows}) == 1                  # names padded to one width
+    assert len({r.index(":") for r in rows}) == 1                  # dates line up (HH:MM)
+    assert {r[:6] for r in rows} == {"[RUN] ", "      "}
+    assert all(len(r) <= 120 - 12 for r in rows)
+
+
+def test_long_names_and_projects_are_cut_to_fit(fake, tmp_path):
+    fake.session("s1", tmp_path / ("p" * 80), [
+        {"type": "custom-title", "customTitle": "n" * 200, "sessionId": "s1"}])
+    a = app(fake, FakeUI(), tmp_path)
+    (_, row), = a.labels(fake.home.sessions())
+    assert len(row) <= 120 - 12 and "…" in row.split("|")[0] and row.endswith("p" * 10)

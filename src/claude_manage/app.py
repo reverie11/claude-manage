@@ -17,6 +17,7 @@ def clip(text: str, n: int) -> str:
 
 
 class App:
+    PROJECT_MIN = 30   # columns the project gets before long names are cut
     def __init__(self, home: ClaudeHome, ui, dry_run: bool = False,
                  start_dir: Optional[str] = None, term_timeout: float = 10,
                  banner: Optional[str] = None, claude_theme: Optional[str] = None):
@@ -71,17 +72,26 @@ class App:
         return f"{self.banner}\n\n{text.center(bw).rstrip()}"
 
     def labels(self, sessions: Sequence[Session]) -> List[Tuple[str, str]]:
-        """One line per session: [RUN] name  |  date size project. The [RUN]
-        column is there, blank, for closed sessions too, so names line up."""
+        """One line per session, in columns: [RUN] name | date size project.
+
+        The [RUN] column is there, blank, for closed sessions too. The name
+        column is as wide as the longest name, unless that leaves the project
+        less than PROJECT_MIN: then long names are cut, and so are projects
+        that still don't fit (from the left, keeping their last part).
+        """
         _, cols = self.ui.size()
-        width = max(60, cols - 14)
+        width = max(60, cols - 12)
+        fixed = len("[RUN] ") + len("  |  ") + 16 + 2 + 5 + 2   # tag, bar, date, size
+        longest = max((len(s.title) for s in sessions), default=0)
+        project = max((len(s.project) for s in sessions), default=0)
+        nw = max(10, min(longest, width - fixed - min(project, self.PROJECT_MIN)))
+        pw = max(10, width - fixed - nw)
         out = []
         for i, s in enumerate(sessions, 1):
             tag = "[RUN] " if s.live else "      "
-            meta = f"{s.date}  {human(s.size):>5}  {s.project}"
-            room = max(10, width - len(meta) - len(tag) - 4)
-            name = s.title if len(s.title) <= room else s.title[:room - 1] + "…"
-            out.append((str(i), f"{tag}{name}  |  {meta}"))
+            proj = s.project if len(s.project) <= pw else "…" + s.project[-(pw - 1):]
+            out.append((str(i), f"{tag}{clip(s.title, nw):<{nw}}  |  "
+                                f"{s.date}  {human(s.size):>5}  {proj}"))
         return out
 
     def pick(self, sessions: List[Session], title: str, verb: str) -> Optional[Session]:

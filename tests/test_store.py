@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 from claude_manage.procs import proc_start
-from claude_manage.store import human, project_name, read_session, short
+import json
+
+from claude_manage.store import folder_for, human, project_name, read_session, short
 
 
 def test_title_priority(fake, tmp_path):
@@ -98,3 +100,57 @@ def test_helpers():
     assert short(home + "x/y") == home + "x/y"
     assert project_name(home.replace("/", "-") + "-projects-foo") == "~/projects/foo"
     assert human(500) == "500B" and human(15 * 1024 ** 2) == "15M"
+
+
+def test_move_rewrites_project_cwd_only(fake, tmp_path):
+    a, b = tmp_path / "a", tmp_path / 'b "x"'
+    a.mkdir(), b.mkdir()
+    f = fake.session("s1", a, [
+        {"type": "assistant", "cwd": str(a / "sub"), "sessionId": "s1",
+         "message": {"content": 'ran cd {"cwd": "%s"}' % a}},
+        {"type": "user", "cwd": str(a), "sessionId": "s1",
+         "message": {"content": "again"}}])
+    os.utime(f, (1, 1000))
+    s = fake.home.sessions()[0]
+    dest = fake.home.move(s, str(b))
+
+    assert not f.exists() and not f.with_suffix("").exists()
+    assert dest.parent.name == folder_for(str(b))
+    assert dest.with_suffix("").is_dir() and dest.stat().st_mtime == 1000
+    assert (fake.root / "file-history" / "s1").is_dir()
+    recs = [json.loads(l) for l in dest.read_text().splitlines()]
+    assert [r["cwd"] for r in recs] == [str(b), str(a / "sub"), str(b)]
+    assert recs[1]["message"]["content"] == 'ran cd {"cwd": "%s"}' % a  # text untouched
+    moved = fake.home.sessions()[0]
+    assert (moved.dir, moved.title, moved.file) == (str(b), "first prompt", dest)
+
+
+def test_move_from_foreign_folder_rewrites_all(fake, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    b.mkdir()
+    f = fake.session("s1", a)
+    other = fake.root / "projects" / "-elsewhere"
+    other.mkdir()
+    g = other / "s1.jsonl"
+    f.rename(g)
+    s = fake.home.sessions()[0]
+    assert s.dir is None
+    dest = fake.home.move(s, str(b))
+    assert fake.home.sessions()[0].dir == str(b)
+    assert json.loads(dest.read_text())["cwd"] == str(b)
+
+
+def test_move_refuses_live_same_and_existing(fake, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    fake.session("s1", a)
+    s = fake.home.sessions()[0]
+    with pytest.raises(ValueError):
+        fake.home.move(s, str(a))
+    fake.session("s1", b, extra_dirs=False)
+    with pytest.raises(FileExistsError):
+        fake.home.move(s, str(b))
+    me = os.getpid()
+    fake.register("s1", me, proc_start(me))
+    with pytest.raises(RuntimeError):
+        fake.home.move(fake.home.sessions()[0], str(b))

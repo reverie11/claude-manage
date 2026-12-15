@@ -1,4 +1,4 @@
-"""The interactive menu: new, resume, rename and delete sessions."""
+"""The interactive menu: new, resume, rename, move and delete sessions."""
 from __future__ import annotations
 
 import os
@@ -27,12 +27,14 @@ class App:
         actions: Dict[str, Callable[[List[Session]], None]] = {
             "new": self.new, "resume": self.resume,
             "delete": self.delete, "rename": self.rename,
+            "move": self.move,
         }
         items = [
             ("new", "New session"),
             ("resume", "Resume a session"),
             ("delete", "Delete sessions"),
             ("rename", "Rename a session"),
+            ("move", "Move a session's location"),
             ("quit", "Quit"),
         ]
         while True:
@@ -98,28 +100,35 @@ class App:
             signal.signal(signal.SIGINT, old)
 
     # ---- actions -----------------------------------------------------
-    def new(self, sessions: List[Session]) -> None:
+    def choose_dir(self, sessions: List[Session], title: str, text: str,
+                   skip: Optional[str] = None) -> Optional[str]:
+        """A directory: the current one, a known project directory, or typed in."""
         dirs = [self.start_dir]
         for s in sessions:   # newest first, so recently used projects come first
             if s.dir and s.dir not in dirs and os.path.isdir(s.dir):
                 dirs.append(s.dir)
+        dirs = [d for d in dirs if d != skip]
         items = [(str(i), short(d) + ("   (current directory)" if d == self.start_dir else ""))
                  for i, d in enumerate(dirs, 1)]
         items.append(("o", "Other directory..."))
-        tag = self.ui.menu("New session", "Start Claude Code in which directory?", items)
+        tag = self.ui.menu(title, text, items)
         if tag is None:
-            return
-        if tag == "o":
-            d = self.ui.input("New session", "Directory:", short(self.start_dir))
-            d = os.path.expanduser((d or "").strip())
-            if not d:
-                return
-            if not os.path.isdir(d):
-                self.ui.message(f"No such directory:\n{d}")
-                return
-        else:
-            d = dirs[int(tag) - 1]
-        self.run_claude([], os.path.abspath(d))
+            return None
+        if tag != "o":
+            return dirs[int(tag) - 1]
+        d = self.ui.input(title, "Directory:", short(self.start_dir))
+        d = os.path.expanduser((d or "").strip())
+        if not d:
+            return None
+        if not os.path.isdir(d):
+            self.ui.message(f"No such directory:\n{d}")
+            return None
+        return os.path.abspath(d)
+
+    def new(self, sessions: List[Session]) -> None:
+        d = self.choose_dir(sessions, "New session", "Start Claude Code in which directory?")
+        if d:
+            self.run_claude([], d)
 
     def resume(self, sessions: List[Session]) -> None:
         s = self.pick(sessions, "Resume a session", "resume")
@@ -177,6 +186,31 @@ class App:
             return
         self.home.rename(s, new)
         self.ui.message(f"Renamed to:\n{new}")
+
+    def move(self, sessions: List[Session]) -> None:
+        s = self.pick(sessions, "Move a session", "move")
+        if s is None:
+            return
+        if s.live:
+            self.ui.message("This session is open right now.\nExit it first, then move it.")
+            return
+        d = self.choose_dir(sessions, "Move a session",
+                            f"{s.title}\n\nis in {s.project}. Move it to which directory?",
+                            skip=s.dir)
+        if not d or d == s.dir:
+            return
+        if not self.ui.yesno("Confirm", f"Move\n{s.title}\n\nfrom {s.project}\nto   {short(d)}?\n\n"
+                                        "It will resume from the new directory."):
+            return
+        if self.dry:
+            self.ui.message(f"Dry run, would move to:\n{short(d)}")
+            return
+        try:
+            self.home.move(s, d)
+        except (OSError, ValueError) as e:
+            self.ui.message(f"Couldn't move it:\n{e}")
+            return
+        self.ui.message(f"Moved to:\n{short(d)}")
 
     def delete(self, sessions: List[Session]) -> None:
         tags = self.ui.checklist(

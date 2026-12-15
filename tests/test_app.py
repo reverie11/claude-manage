@@ -108,3 +108,31 @@ def test_dry_run_changes_nothing(fake, tmp_path, fake_claude):
     assert f.read_bytes() == before and not fake_claude.exists()
     assert [m.split("\n")[0] for m in a.ui.messages] == [
         "Dry run, would rename to:", "Dry run, would delete:", f"Dry run, would run in {tmp_path}:"]
+
+
+def test_move_to_other_directory(fake, tmp_path, fake_claude):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    fake.session("s1", a)
+    ui = FakeUI("1", "o", str(b), True)          # pick, other dir, type it, confirm
+    app(fake, ui, tmp_path).move(fake.home.sessions())
+    assert ui.messages == [f"Moved to:\n{b}"]
+    s = fake.home.sessions()[0]
+    assert s.dir == str(b)
+
+    ui = FakeUI("1")
+    app(fake, ui, tmp_path).resume(fake.home.sessions())
+    assert fake_claude.read_text() == f"{b} --resume s1\n"
+
+
+def test_move_offers_known_dirs_but_not_its_own(fake, tmp_path):
+    a, b = tmp_path / "a", tmp_path / "b"
+    a.mkdir(), b.mkdir()
+    fake.session("s1", a)
+    fake.session("s2", b)
+    ui = FakeUI("2", None)                       # pick s1 (older), then back out
+    app(fake, ui, tmp_path).move(fake.home.sessions())
+    dirs = [label for _, label in ui.last_items]
+    assert str(a) not in " ".join(dirs) and any(str(b) in d for d in dirs)
+    assert fake.home.sessions()[1].dir == str(a)
+

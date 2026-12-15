@@ -1,4 +1,4 @@
-"""Reading, renaming and deleting sessions in the Claude Code data directory."""
+"""Reading, renaming, moving and deleting sessions in the Claude Code data directory."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,7 @@ from .procs import Proc, running
 TITLE_RE = re.compile(r'"type"\s*:\s*"(custom-title|ai-title)"')
 # a "cwd" field with its JSON string value, escapes included
 CWD_RE = re.compile(r'"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"')
-USER_RE = re.compile(r'"type"\s*:\s*"user"')
+USER_RE =re.compile(r'"type"\s*:\s*"user"')
 
 
 @dataclass
@@ -110,6 +110,61 @@ class ClaudeHome:
                 needs_nl = fh.read(1) != b"\n"
             fh.write((("\n" if needs_nl else "") + rec + "\n").encode())
         s.title = title
+
+    def move(self, s: Session, new_dir: str) -> Path:
+        """Move the session to another project directory.
+
+        The transcript and its <id>/ directory go to the new directory's
+        project folder, and every recorded cwd that was the old project
+        directory becomes new_dir, so `claude --resume` finds it from there.
+        Other cwds (a `cd` during the session) and the conversation itself are
+        left alone. The file keeps its modification time. Refuses a session
+        that is open. Returns the new transcript path.
+        """
+        if s.live:
+            raise RuntimeError(f"session {s.id} is open")
+        new_dir = os.path.abspath(new_dir)
+        dest_folder = self.root / "projects" / folder_for(new_dir)
+        dest = dest_folder / s.file.name
+        if dest_folder == s.file.parent:
+            raise ValueError(f"session {s.id} is already in {new_dir}")
+        if dest.exists() or dest.with_suffix("").exists():
+            raise FileExistsError(f"{dest} exists")
+        old = s.file.parent.name
+        cwds = set()
+        with open(s.file, encoding="utf-8", errors="surrogateescape") as src:
+            for line in src:
+                if '"cwd"' in line:
+                    cwds.update(_json_str(v) for v in CWD_RE.findall(line))
+        cwds.discard(None)
+        olds = {c for c in cwds if c == s.dir or folder_for(c) == old}
+        # none matches the folder (e.g. copied from another machine): all of them
+        olds = olds or cwds
+
+        new_cwd = json.dumps(new_dir, ensure_ascii=False)
+
+        def fix(m: "re.Match[str]") -> str:
+            return f'"cwd":{new_cwd}' if _json_str(m.group(1)) in olds else m.group(0)
+
+        st = s.file.stat()
+        dest_folder.mkdir(parents=True, exist_ok=True)
+        tmp = dest.with_name(dest.name + ".cm-tmp")
+        try:
+            with open(s.file, encoding="utf-8", errors="surrogateescape", newline="") as src, \
+                 open(tmp, "w", encoding="utf-8", errors="surrogateescape", newline="") as out:
+                for line in src:
+                    out.write(CWD_RE.sub(fix, line) if '"cwd"' in line else line)
+            os.utime(tmp, (st.st_atime, st.st_mtime))
+            os.replace(tmp, dest)
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+        side = s.file.with_suffix("")
+        if side.exists():
+            shutil.move(str(side), str(dest.with_suffix("")))
+        s.file.unlink()
+        s.file, s.dir = dest, new_dir
+        return dest
 
 
 # ---- parsing helpers ---------------------------------------------------

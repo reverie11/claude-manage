@@ -142,3 +142,23 @@ def test_claude_gets_the_theme(fake, tmp_path, fake_claude):
     app(fake, FakeUI("1"), tmp_path, claude_theme="cm-nord").resume(fake.home.sessions())
     assert fake_claude.read_text() == \
         f'{tmp_path} --resume s1 --settings {{"theme": "custom:cm-nord"}}\n'
+
+
+def test_continue_resumes_the_newest_closed_session(fake, tmp_path, fake_claude):
+    old, new, busy = (tmp_path / d for d in ("old", "new", "busy"))
+    for i, d in enumerate((old, new, busy)):
+        d.mkdir()
+        os.utime(fake.session(d.name, d), (1, 1000 + i))
+    fake.register("busy", os.getpid(), proc_start(os.getpid()))   # newest, but open
+    a = app(fake, FakeUI("continue"), tmp_path)
+    a.run()
+    assert fake_claude.read_text() == f"{new} --resume new\n"
+    assert ("continue", "Continue: first prompt") in a.ui.last_items
+
+
+def test_continue_with_every_session_open(fake, tmp_path, fake_claude):
+    fake.session("s1", tmp_path)
+    fake.register("s1", os.getpid(), proc_start(os.getpid()))
+    ui = FakeUI()
+    app(fake, ui, tmp_path).continue_last(fake.home.sessions())
+    assert ui.messages == ["Every session is open right now."] and not fake_claude.exists()

@@ -1,11 +1,12 @@
 # claude-manage
 
-`cm`: a terminal menu to start, resume, rename, move and delete Claude Code
+`cm`: a terminal menu to start, continue, resume, rename, move and delete Claude Code
 sessions of **all** projects, listed by name instead of id.
 
 ```
 Claude Code sessions (6)
   new      New session
+  continue Continue: <last session's name>
   resume   Resume a session
   delete   Delete sessions
   rename   Rename a session
@@ -15,6 +16,9 @@ Claude Code sessions (6)
 
 - **new**: pick a directory (the current one, a project that already has
   sessions, or any other) and start Claude Code there.
+- **continue**: resumes the most recently used session that isn't open
+  elsewhere, named in the menu (like `claude --continue`, but across all
+  projects).
 - **resume**: runs `claude --resume <id>` in the session's project directory.
   If the session is open elsewhere, it offers to close it there first
   (SIGTERM, then SIGKILL after asking) and opens it here.

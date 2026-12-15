@@ -12,6 +12,10 @@ from .claude_theme import settings_arg
 from .store import ClaudeHome, Session, human, short
 
 
+def clip(text: str, n: int) -> str:
+    return text if len(text) <= n else text[:n - 1] + "…"
+
+
 class App:
     def __init__(self, home: ClaudeHome, ui, dry_run: bool = False,
                  start_dir: Optional[str] = None, term_timeout: float = 10,
@@ -27,20 +31,22 @@ class App:
     # ---- main loop ---------------------------------------------------
     def run(self) -> None:
         actions: Dict[str, Callable[[List[Session]], None]] = {
-            "new": self.new, "resume": self.resume,
+            "new": self.new, "continue": self.continue_last, "resume": self.resume,
             "delete": self.delete, "rename": self.rename,
             "move": self.move,
         }
-        items = [
-            ("new", "New session"),
-            ("resume", "Resume a session"),
-            ("delete", "Delete sessions"),
-            ("rename", "Rename a session"),
-            ("move", "Move a session's location"),
-            ("quit", "Quit"),
-        ]
         while True:
             sessions = self.home.sessions()
+            last = self.last(sessions)
+            items = [
+                ("new", "New session"),
+                ("continue", "Continue" + (f": {clip(last.title, 40)}" if last else "")),
+                ("resume", "Resume a session"),
+                ("delete", "Delete sessions"),
+                ("rename", "Rename a session"),
+                ("move", "Move a session's location"),
+                ("quit", "Quit"),
+            ]
             title = f"Claude Code sessions ({len(sessions)})" + (" [dry run]" if self.dry else "")
             choice = self.ui.menu(title, lambda: self.with_banner("What do you want to do?", len(items)),
                                   items, compact=True)
@@ -134,10 +140,25 @@ class App:
         if d:
             self.run_claude([], d)
 
+    @staticmethod
+    def last(sessions: List[Session]) -> Optional[Session]:
+        """The most recently used session that isn't open."""
+        return next((s for s in sessions if not s.live), None)
+
+    def continue_last(self, sessions: List[Session]) -> None:
+        s = self.last(sessions)
+        if s is None:
+            self.ui.message("Every session is open right now.")
+            return
+        self.open(s)
+
     def resume(self, sessions: List[Session]) -> None:
         s = self.pick(sessions, "Resume a session", "resume")
-        if s is None:
-            return
+        if s is not None:
+            self.open(s)
+
+    def open(self, s: Session) -> None:
+        """Resume s here, closing it first where else it is open."""
         if s.live and not self.take_over(s):
             return
         # `claude --resume` only finds a session from its own project directory.

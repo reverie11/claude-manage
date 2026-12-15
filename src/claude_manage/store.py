@@ -12,8 +12,9 @@ from typing import Dict, List, Optional, Tuple
 
 from .procs import Proc, running
 
-CWD_RE = re.compile(r'"cwd"\s*:\s*"([^"]+)"')
 TITLE_RE = re.compile(r'"type"\s*:\s*"(custom-title|ai-title)"')
+# a "cwd" field with its JSON string value, escapes included
+CWD_RE = re.compile(r'"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"')
 USER_RE = re.compile(r'"type"\s*:\s*"user"')
 
 
@@ -119,6 +120,14 @@ def _prompt_text(message: dict) -> str:
     return c if isinstance(c, str) else ""
 
 
+def _json_str(body: str) -> Optional[str]:
+    """The value of a JSON string literal's inside, None if it's malformed."""
+    try:
+        return json.loads(f'"{body}"')
+    except ValueError:
+        return None
+
+
 def folder_for(path: str) -> str:
     """Claude Code's project folder name for a directory: non-alphanumerics -> '-'."""
     return re.sub(r"[^A-Za-z0-9]", "-", path)
@@ -137,8 +146,9 @@ def read_session(jsonl: Path) -> Tuple[str, Optional[str]]:
     with open(jsonl, errors="replace") as fh:
         for line in fh:
             m = CWD_RE.search(line)
-            if m and (not cwds or cwds[-1] != m.group(1)):
-                cwds.append(m.group(1))
+            cwd = _json_str(m.group(1)) if m else None
+            if cwd and (not cwds or cwds[-1] != cwd):
+                cwds.append(cwd)
             # cheap prefilter: the files can be tens of MB
             if ('-title"' in line) and TITLE_RE.search(line):
                 try:

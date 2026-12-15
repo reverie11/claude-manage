@@ -122,6 +122,35 @@ Elements:
 | `compactbutton` | `<Ok>` `<Cancel>` |
 | `listbox`, `actlistbox`, `button`, `actbutton`, `label`, `acttextbox`, `roottext`, `helpline`, `emptyscale`, `fullscale` | other newt widgets |
 
+**Claude Code follows the palette.** Sessions started from `cm` use a Claude
+Code theme made from it: `cm` writes `~/.claude/themes/cm-<palette>.json` and
+starts `claude --settings '{"theme": "custom:cm-<palette>"}'`. Plain `claude`
+and the `theme` in your Claude settings are left alone. The theme takes its
+colors from the palette:
+
+| Claude Code | palette |
+|---|---|
+| `claude` (accent), `permission`, `suggestion` | `actlistbox` background |
+| `inverseText` | `actlistbox` foreground |
+| `promptBorder`, `bashBorder` | `border` foreground |
+| `text` | `window` foreground |
+| `inactive`, `subtle` | `disentry` foreground |
+| `userMessageBackground`, `selectionBg` | `entry` background |
+
+and the base is `dark` or `light` after the `root` background. Anything else
+(success, error, warning, diffs, ...) keeps Claude Code's own color unless a
+`claude.TOKEN = #color` line sets it, in a palette or in the config:
+
+```
+claude.success = #a3be8c
+claude.diffAdded = #3d4f42
+```
+
+Token names are Claude Code's
+([list](https://code.claude.com/docs/en/terminal-config.md#create-a-custom-theme)).
+The terminal's own background stays the terminal's. `claude_theme = no` in the
+config turns this off.
+
 A typo in a palette or element name, or a color that isn't hex, stops `cm`
 with an error naming it.
 
@@ -136,6 +165,7 @@ with an error naming it.
 | `banner.py` | figlet banner, font lookup |
 | `config.py` | reads `~/.config/claude-manage/config` |
 | `palette.py` | color palettes (`palettes/*.conf`), `NEWT_COLORS` for whiptail |
+| `claude_theme.py` | Claude Code theme made from the palette |
 | `cli.py` | `cm` entry point |
 
 ## Tests

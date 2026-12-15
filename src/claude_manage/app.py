@@ -8,14 +8,16 @@ import subprocess
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import procs
+from .claude_theme import settings_arg
 from .store import ClaudeHome, Session, human, short
 
 
 class App:
     def __init__(self, home: ClaudeHome, ui, dry_run: bool = False,
                  start_dir: Optional[str] = None, term_timeout: float = 10,
-                 banner: Optional[str] = None):
+                 banner: Optional[str] = None, claude_theme: Optional[str] = None):
         self.home = home
+        self.claude_theme = claude_theme   # slug of a theme in <claude dir>/themes
         self.banner = banner
         self.ui = ui
         self.dry = dry_run
@@ -86,6 +88,8 @@ class App:
         if not claude:
             self.ui.message("'claude' isn't on PATH.")
             return
+        if self.claude_theme:
+            args = [*args, "--settings", settings_arg(self.claude_theme)]
         if self.dry:
             self.ui.message(f"Dry run, would run in {short(cwd)}:\n"
                             + " ".join(["claude", *args]))

@@ -136,3 +136,9 @@ def test_move_offers_known_dirs_but_not_its_own(fake, tmp_path):
     assert str(a) not in " ".join(dirs) and any(str(b) in d for d in dirs)
     assert fake.home.sessions()[1].dir == str(a)
 
+
+def test_claude_gets_the_theme(fake, tmp_path, fake_claude):
+    fake.session("s1", tmp_path)
+    app(fake, FakeUI("1"), tmp_path, claude_theme="cm-nord").resume(fake.home.sessions())
+    assert fake_claude.read_text() == \
+        f'{tmp_path} --resume s1 --settings {{"theme": "custom:cm-nord"}}\n'

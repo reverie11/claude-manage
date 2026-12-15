@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__, banner, config, palette
+from . import __version__, banner, claude_theme, config, palette
 from .app import App
 from .store import ClaudeHome
 from .ui import Whiptail
@@ -27,11 +27,24 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = ap.parse_args(argv)
 
     cfg = config.load()
+    home = ClaudeHome(args.claude_dir)
+    colors, theme = None, None
     try:
-        colors = palette.newt_colors(cfg, [config.config_dir() / "palettes"])
+        resolved = palette.resolve(cfg, [config.config_dir() / "palettes"])
     except ValueError as e:
         print(f"cm: {e}", file=sys.stderr)
         return 1
+    if resolved:
+        newt, claude = resolved
+        if cfg.get("palette", "").strip() or any(k.startswith("color.") for k in cfg):
+            colors = palette.to_newt(newt)
+        if cfg.get("claude_theme", "yes").lower() not in ("no", "false", "off", "0"):
+            name = cfg.get("palette", "").strip().lower() or "custom"
+            try:
+                theme = claude_theme.write(home.root / "themes", name,
+                                           claude_theme.build(newt, claude, f"cm: {name}"))
+            except OSError as e:
+                print(f"cm: can't write the Claude Code theme: {e}", file=sys.stderr)
     try:
         ui = Whiptail(colors=colors)
     except RuntimeError as e:
@@ -40,7 +53,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     font = banner.resolve_font(cfg["font"], [config.config_dir() / "fonts", config.config_dir()])
     art = banner.render("Claude\nManage", font)
     try:
-        App(ClaudeHome(args.claude_dir), ui, dry_run=args.dry_run, banner=art).run()
+        App(home, ui, dry_run=args.dry_run, banner=art, claude_theme=theme).run()
     except KeyboardInterrupt:
         return 130
     return 0

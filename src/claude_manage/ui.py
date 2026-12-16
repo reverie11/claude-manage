@@ -4,6 +4,7 @@ from __future__ import annotations
 import fcntl
 import os
 import pty
+import re
 import select
 import shutil
 import signal
@@ -14,6 +15,8 @@ import termios
 import time
 import tty
 from typing import Callable, List, Optional, Sequence, Tuple, TypeVar, Union
+
+from .claude_theme import RESET_TERMINAL_COLORS, set_terminal_colors
 
 T = TypeVar("T")
 Lazy = Union[T, Callable[[], T]]   # a value, or a function giving it for the current size
@@ -43,6 +46,105 @@ def vim_keys(data: bytes) -> bytes:
     return b"".join(VIM_KEYS.get(c, bytes([c])) for c in data)
 
 
+ALT_ON, ALT_OFF = b"\x1b[?1049h", b"\x1b[?1049l"   # alternate screen
+
+
+_SWITCH = re.compile(re.escape(ALT_ON) + b"|" + re.escape(ALT_OFF))
+
+
+def _cut_partial_switch(data: bytes) -> Tuple[bytes, bytes]:
+    """(data, tail): tail is a switch's start at the end of data, which the
+    next read will complete (or show not to be one)."""
+    i = data.rfind(b"\x1b")
+    if i >= 0 and len(data) - i < len(ALT_ON) and \
+            (ALT_ON.startswith(data[i:]) or ALT_OFF.startswith(data[i:])):
+        return data[:i], data[i:]
+    return data, b""
+
+
+class _NoScreenSwitch:
+    """Drops whiptail's alternate-screen switches from its output, so cm keeps
+    one alternate screen for all its dialogs."""
+
+    def __init__(self) -> None:
+        self.tail = b""
+
+    def __call__(self, data: bytes) -> bytes:
+        data, self.tail = _cut_partial_switch(self.tail + data)
+        return _SWITCH.sub(b"", data)
+
+
+# A whole escape sequence: CSI, OSC / DCS / APC / PM / SOS strings, or ESC + chars.
+_ESCAPE = re.compile(rb"\x1b\[[0-?]*[ -/]*[@-~]"
+                     rb"|\x1b[\]P_^X][^\x07\x1b]*(?:\x07|\x1b\\)"
+                     rb"|\x1b[ -/]+[0-~]"        # with intermediates: ESC ( B, ESC # 8
+                     rb"|\x1b[\x30-\x4f\x51-\x57\x59\x5a\x5c\x60-\x7e]")   # not [ ] P X ^ _
+_CONTROLS = re.compile(rb"[\x00-\x06\x0e-\x1a\x1c-\x1f]")   # not \b \t \n \v \f \r
+_KEPT_OUTSIDE = re.compile(_ESCAPE.pattern + b"|" + _CONTROLS.pattern)   # in order
+
+
+class _ProgramScreen:
+    """Output filter for a program on cm's screen.
+
+    Its alternate-screen switches are dropped; entering becomes a clear, as
+    entering the alternate screen clears it. Once it has left its alternate
+    screen, what it prints would go to the shell's screen, so its text is
+    dropped (claude's "Resume this session with...", printed most of a second
+    before it exits) but its escape sequences still go through: they undo the
+    terminal modes it set (keyboard protocol, theme reports, bracketed paste,
+    ...). Nested switches (an editor run from it) are counted, so only the
+    outermost leave counts.
+    """
+
+    def __init__(self, start: bytes = b"") -> None:
+        self.tail = b""
+        self.depth = 0
+        self.entered = False
+        # written when it starts drawing (enters its alternate screen, or
+        # shows text without one), not with its first output: that's
+        # terminal queries, most of a second before it draws
+        self.start = start + b"\x1b[0m\x1b[H\x1b[2J"
+        self.started = False
+
+    def _starting(self) -> bytes:
+        if self.started:
+            return b""
+        self.started = True
+        return self.start
+
+    def _outside(self, data: bytes) -> bytes:
+        """Only the escape sequences (and odd control chars) of data."""
+        return b"".join(m.group() for m in _KEPT_OUTSIDE.finditer(data))
+
+    def __call__(self, data: bytes) -> bytes:
+        data, self.tail = _cut_partial_switch(self.tail + data)
+        if self.entered and self.depth == 0 and not self.tail:
+            # an escape sequence cut off at the end: wait for the rest
+            i = data.rfind(b"\x1b")
+            if i >= 0 and not _ESCAPE.match(data, i) and len(data) - i < 512:
+                data, self.tail = data[:i], data[i:]
+        out = []
+        pos = 0
+        for m in [*_SWITCH.finditer(data), None]:
+            part = data[pos:m.start() if m else len(data)]
+            if self.entered and self.depth == 0:
+                part = self._outside(part)
+            elif not self.started and _KEPT_OUTSIDE.sub(b"", part).strip():
+                out.append(self._starting())   # text without an alternate screen
+            out.append(part)
+            if m is None:
+                break
+            pos = m.end()
+            if m.group() == ALT_ON:
+                self.depth += 1
+                if self.depth == 1:
+                    self.entered = True
+                    out.append(self._starting() or b"\x1b[H\x1b[2J")
+            else:
+                self.depth = max(0, self.depth - 1)
+        return b"".join(out)
+
+
 def _write_all(fd: int, data: bytes) -> None:
     while data:
         data = data[os.write(fd, data):]
@@ -60,9 +162,16 @@ class Whiptail:
     SETTLE = 0.15   # seconds without resize events before redrawing
     PAD = 2         # spaces left and right of each main-menu label
 
-    def __init__(self, title: str = "cm", colors: Optional[str] = None):
-        """colors: NEWT_COLORS for whiptail; None keeps the environment's."""
+    def __init__(self, title: str = "cm", colors: Optional[str] = None,
+                 screen_colors: Optional[Tuple[str, str]] = None):
+        """colors: NEWT_COLORS for whiptail; None keeps the environment's.
+        screen_colors: (fg, bg) the terminal's own colors are set to while
+        cm's screen is up, so whatever whiptail leaves in "default" colors
+        (the line it clears on exit, the screen before it draws) matches."""
         self.title = title
+        self.on_screen = False   # in cm's alternate screen
+        self.screen_colors = screen_colors
+        self.pending = b""       # goes out with the next dialog's first output
         self.env = None
         if colors:
             # slang only sends #rrggbb colors when it knows the terminal does 24-bit
@@ -74,6 +183,101 @@ class Whiptail:
     def size() -> Tuple[int, int]:
         sz = shutil.get_terminal_size((120, 40))
         return sz.lines, sz.columns
+
+    # ---- cm's screen ----------------------------------------------------
+    # On a terminal, everything cm shows, dialogs and claude alike, shares one
+    # alternate screen: entered with the first dialog, left only at the end
+    # (close). Their own switches to and from the alternate screen are dropped,
+    # so the shell's screen never flashes up in between, and nothing they
+    # print (like claude's "Resume this session with..." on exit, printed
+    # most of a second before it exits) lands on the shell's screen.
+
+    def _tty_write(self, text: str) -> None:
+        if sys.stdout.isatty():
+            sys.stdout.write(text)
+            sys.stdout.flush()
+
+    def _screen_colors(self) -> str:
+        return set_terminal_colors(*self.screen_colors) if self.screen_colors else ""
+
+    def _enter_screen(self) -> None:
+        if not self.on_screen:
+            self.on_screen = True
+            self._tty_write(ALT_ON.decode() + self._screen_colors())
+
+    def run_program(self, args: List[str], cwd: str, before: str = "", after: str = "",
+                    preexec_fn: Optional[Callable[[], None]] = None) -> int:
+        """Run a full-screen program (claude) on cm's screen; its exit status.
+
+        It reads the keyboard directly; only its output goes through a pty of
+        ours (see _ProgramScreen). `before` (e.g. terminal colors) and a clear
+        go out when it starts drawing, `after` once it's done.
+        """
+        if not (sys.stdin.isatty() and sys.stdout.isatty()):
+            return subprocess.run(args, cwd=cwd, preexec_fn=preexec_fn).returncode
+        stdout = sys.stdout.fileno()
+        self._enter_screen()
+        master, slave = pty.openpty()
+        tty.setraw(slave)   # its output reaches the terminal byte for byte
+
+        def copy_size() -> None:
+            size = fcntl.ioctl(stdout, termios.TIOCGWINSZ, struct.pack("HHHH", 0, 0, 0, 0))
+            fcntl.ioctl(master, termios.TIOCSWINSZ, size)
+
+        resized = False
+
+        def on_winch(*_):
+            nonlocal resized
+            resized = True
+
+        copy_size()
+        old = signal.signal(signal.SIGWINCH, on_winch)
+        if not before and self.screen_colors:
+            before = RESET_TERMINAL_COLORS   # its own colors are the terminal's
+        # `before` and a clear go out when it starts drawing: the menu stays
+        # up until then, instead of an empty screen in its colors
+        screen_filter = _ProgramScreen(start=before.encode())
+        try:
+            p = subprocess.Popen(args, cwd=cwd, stdout=slave, stderr=slave,
+                                 preexec_fn=preexec_fn)
+            os.close(slave)
+            slave = -1
+            while True:
+                if resized:   # it got the terminal's SIGWINCH, maybe before the pty's size
+                    resized = False
+                    copy_size()
+                    p.send_signal(signal.SIGWINCH)
+                exited = p.poll() is not None
+                ready, _, _ = select.select([master], [], [], 0.02 if exited else 0.05)
+                if master in ready:
+                    try:
+                        data = os.read(master, 65536)
+                    except OSError:   # EIO: no one has the pty open any more
+                        data = b""
+                    if data:
+                        _write_all(stdout, screen_filter(data))
+                        continue
+                    break
+                if exited:   # and nothing more to read (a child of it may hold the pty)
+                    break
+            return p.wait()
+        finally:
+            signal.signal(signal.SIGWINCH, old)
+            if slave >= 0:
+                os.close(slave)
+            os.close(master)
+            if screen_filter.started:   # so `before` went out
+                # its last frame stays up in its colors until the next dialog
+                # draws; the colors change back with that, not before
+                self.pending = ("\x1b[0m" + after + self._screen_colors()).encode()
+
+    def close(self) -> None:
+        """Leave cm's screen for good: the terminal's own colors back."""
+        if self.on_screen:
+            self.on_screen = False
+            reset = RESET_TERMINAL_COLORS if self.screen_colors else ""
+            self._tty_write(self.pending.decode() + reset + ALT_OFF.decode())
+            self.pending = b""
 
     def _run(self, *args: str) -> Tuple[int, str]:
         return self._show(lambda: list(args))
@@ -126,6 +330,8 @@ class Whiptail:
         and our keys passed (translated) to it; None if killed for a resize.
         Ctrl-C raises KeyboardInterrupt."""
         stdin, stdout = sys.stdin.fileno(), sys.stdout.fileno()
+        self._enter_screen()
+        screen_filter = _NoScreenSwitch()
         master, slave = pty.openpty()
         winsize = fcntl.ioctl(stdout, termios.TIOCGWINSZ, struct.pack("HHHH", 0, 0, 0, 0))
         fcntl.ioctl(slave, termios.TIOCSWINSZ, winsize)
@@ -154,7 +360,8 @@ class Whiptail:
                         data = b""
                     if not data:
                         break
-                    _write_all(stdout, data)
+                    _write_all(stdout, self.pending + screen_filter(data))
+                    self.pending = b""
                 if stdin in ready:
                     keys = os.read(stdin, 1024)
                     if b"\x03" in keys:   # Ctrl-C

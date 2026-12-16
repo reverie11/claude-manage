@@ -1,3 +1,4 @@
+import subprocess
 import json
 from pathlib import Path
 
@@ -67,6 +68,10 @@ class FakeUI:
 
     def input(self, title, text, default=""):
         return self._next("input", title)
+
+    def run_program(self, args, cwd, before="", after="", preexec_fn=None):
+        self.shown.append(("run", before, after))
+        return subprocess.run(args, cwd=cwd).returncode
 
     def message(self, text):
         self.shown.append(("message", text))

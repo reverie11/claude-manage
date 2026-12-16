@@ -184,27 +184,16 @@ def test_long_names_and_projects_are_cut_to_fit(fake, tmp_path):
     assert len(row) <= 120 - 12 and "…" in row.split("|")[0] and row.endswith("p" * 10)
 
 
-def test_claude_runs_on_the_palette_background(fake, tmp_path, fake_claude, monkeypatch):
-    """The theme has no background: the terminal's is set around claude, then reset."""
-    import io
-    import claude_manage.app as app_mod
+def test_claude_runs_on_the_palette_background(fake, tmp_path, fake_claude):
+    """claude runs with the palette's terminal colors, reset after; without a
+    palette, the terminal's colors are left alone."""
+    ui = FakeUI()
+    App(fake.home, ui, start_dir=str(tmp_path),
+        terminal_colors=("#d0d0d0", "#1e1e1e")).run_claude([], str(tmp_path))
+    assert ui.shown == [("run", "\x1b]10;#d0d0d0\x1b\\\x1b]11;#1e1e1e\x1b\\",
+                         "\x1b]110\x1b\\\x1b]111\x1b\\")]
+    assert fake_claude.read_text() == f"{tmp_path} \n"
 
-    class Tty(io.StringIO):
-        def isatty(self):
-            return True
-
-    out = Tty()
-    monkeypatch.setattr(app_mod.sys, "stdout", out)
-    a = App(fake.home, FakeUI(), start_dir=str(tmp_path),
-            terminal_colors=("#d0d0d0", "#1e1e1e"))
-
-    def run(*args, **kw):   # what the terminal had been told when claude started
-        assert out.getvalue() == "\x1b]10;#d0d0d0\x1b\\\x1b]11;#1e1e1e\x1b\\"
-    monkeypatch.setattr(app_mod.subprocess, "run", run)
-    a.run_claude([], str(tmp_path))
-    assert out.getvalue().endswith("\x1b]110\x1b\\\x1b]111\x1b\\")
-
-    out.seek(0), out.truncate()
-    monkeypatch.setattr(app_mod.subprocess, "run", lambda *a, **kw: None)
-    App(fake.home, FakeUI(), start_dir=str(tmp_path)).run_claude([], str(tmp_path))
-    assert out.getvalue() == ""                       # no palette: terminal untouched
+    ui = FakeUI()
+    App(fake.home, ui, start_dir=str(tmp_path)).run_claude([], str(tmp_path))
+    assert ui.shown == [("run", "", "")]

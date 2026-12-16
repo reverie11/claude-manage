@@ -32,6 +32,12 @@ Claude Code sessions (6)
 
 Claude Code runs as a child process: when you exit it you are back in the
 menu. Open sessions are marked `RUN`; they are never renamed, moved or deleted.
+The menu and the Claude Code sessions started from it share one alternate
+screen: starting or leaving a session goes straight between them, and your
+shell's screen is never shown in between or written to. Quitting `cm` shows
+it as it was. (Claude Code's own output goes through `cm` for this; its
+keyboard input doesn't. Its "Resume this session with..." on exit isn't
+shown: `cm` resumes sessions anyway.)
 
 Keys: arrows, or vim keys in lists and buttons: `j`/`k` down/up, `g`/`G`
 first/last, `Ctrl-D`/`Ctrl-U` (or `Ctrl-F`/`Ctrl-B`) page down/up, `h`/`l`

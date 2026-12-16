@@ -4,8 +4,6 @@ from __future__ import annotations
 import os
 import shutil
 import signal
-import subprocess
-import sys
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import procs
@@ -117,17 +115,15 @@ class App:
         # Ctrl+C goes to the whole terminal process group: ignore it here while
         # claude runs, or claude's own Ctrl+C presses would kill the menu.
         old = signal.signal(signal.SIGINT, signal.SIG_IGN)
-        recolor = self.terminal_colors is not None and sys.stdout.isatty()
+        # On cm's screen, in claude's colors: the theme has no background, so
+        # the terminal's is set while claude runs.
+        colors = self.terminal_colors
         try:
-            if recolor:
-                sys.stdout.write(set_terminal_colors(*self.terminal_colors))
-                sys.stdout.flush()
-            subprocess.run([claude, *args], cwd=cwd,
-                           preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+            self.ui.run_program([claude, *args], cwd,
+                                before=set_terminal_colors(*colors) if colors else "",
+                                after=RESET_TERMINAL_COLORS if colors else "",
+                                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         finally:
-            if recolor:
-                sys.stdout.write(RESET_TERMINAL_COLORS)
-                sys.stdout.flush()
             signal.signal(signal.SIGINT, old)
 
     # ---- actions -----------------------------------------------------

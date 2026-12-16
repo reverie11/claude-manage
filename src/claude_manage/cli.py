@@ -28,7 +28,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     cfg = config.load()
     home = ClaudeHome(args.claude_dir)
-    colors, theme, term_colors = None, None, None
+    colors, theme, term_colors, screen_colors = None, None, None, None
     try:
         resolved = palette.resolve(cfg, [config.config_dir() / "palettes"])
     except ValueError as e:
@@ -38,6 +38,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         newt, claude = resolved
         if cfg.get("palette", "").strip() or any(k.startswith("color.") for k in cfg):
             colors = palette.to_newt(newt)
+            fg, bg = newt["root"].split(",")
+            screen_colors = (fg, bg)
         if cfg.get("claude_theme", "yes").lower() not in ("no", "false", "off", "0"):
             name = cfg.get("palette", "").strip().lower() or "custom"
             try:
@@ -47,7 +49,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             except OSError as e:
                 print(f"cm: can't write the Claude Code theme: {e}", file=sys.stderr)
     try:
-        ui = Whiptail(colors=colors)
+        ui = Whiptail(colors=colors, screen_colors=screen_colors)
     except RuntimeError as e:
         print(f"cm: {e}", file=sys.stderr)
         return 1
@@ -58,4 +60,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             terminal_colors=term_colors).run()
     except KeyboardInterrupt:
         return 130
+    finally:
+        ui.close()
     return 0

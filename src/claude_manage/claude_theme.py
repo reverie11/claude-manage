@@ -5,12 +5,16 @@ Claude Code reads custom themes from <claude dir>/themes/<slug>.json:
 and uses one when the `theme` setting is "custom:<slug>". cm passes that
 setting with --settings to the sessions it starts, so the user's own theme
 setting is left alone.
+
+A theme has no screen background: Claude Code draws on the terminal's. So
+while such a session runs, cm also sets the terminal's own default colors
+(OSC 10/11) to the palette's window colors, and resets them after (OSC 110/111).
 """
 from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, Mapping
+from typing import Dict, Mapping, Tuple
 
 # Claude token -> (palette element, 0 = foreground / 1 = background)
 MAPPING = {
@@ -65,3 +69,18 @@ def write(themes_dir: Path, palette_name: str, theme: Mapping) -> str:
 def settings_arg(slug: str) -> str:
     """The value for claude --settings that selects the theme."""
     return json.dumps({"theme": f"custom:{slug}"})
+
+
+def terminal_colors(colors: Mapping[str, str]) -> Tuple[str, str]:
+    """(foreground, background) for the terminal under Claude Code: the
+    window's, the surface the theme's text color is chosen for."""
+    fg, bg = colors["window"].split(",")
+    return fg, bg
+
+
+def set_terminal_colors(fg: str, bg: str) -> str:
+    """Escape sequences that set the terminal's default fg and bg."""
+    return f"\033]10;{fg}\033\\\033]11;{bg}\033\\"
+
+
+RESET_TERMINAL_COLORS = "\033]110\033\\\033]111\033\\"

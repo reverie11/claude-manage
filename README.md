@@ -152,8 +152,12 @@ claude.diffAdded = #3d4f42
 
 Token names are Claude Code's
 ([list](https://code.claude.com/docs/en/terminal-config.md#create-a-custom-theme)).
-The terminal's own background stays the terminal's. `claude_theme = no` in the
-config turns this off.
+A Claude Code theme has no screen background: Claude Code draws on the
+terminal's. So while a session started from `cm` runs, `cm` sets the
+terminal's own text and background colors to the palette's `window` colors
+(escape sequences OSC 10/11; tmux 3.3+ applies them to the pane) and resets
+them to the terminal's defaults when it exits (OSC 110/111).
+`claude_theme = no` in the config turns all of this off.
 
 A typo in a palette or element name, or a color that isn't hex, stops `cm`
 with an error naming it.

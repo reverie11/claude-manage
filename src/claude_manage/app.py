@@ -5,10 +5,11 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import procs
-from .claude_theme import settings_arg
+from .claude_theme import RESET_TERMINAL_COLORS, set_terminal_colors, settings_arg
 from .store import ClaudeHome, Session, human, short
 
 
@@ -20,9 +21,11 @@ class App:
     PROJECT_MIN = 30   # columns the project gets before long names are cut
     def __init__(self, home: ClaudeHome, ui, dry_run: bool = False,
                  start_dir: Optional[str] = None, term_timeout: float = 10,
-                 banner: Optional[str] = None, claude_theme: Optional[str] = None):
+                 banner: Optional[str] = None, claude_theme: Optional[str] = None,
+                 terminal_colors: Optional[Tuple[str, str]] = None):
         self.home = home
         self.claude_theme = claude_theme   # slug of a theme in <claude dir>/themes
+        self.terminal_colors = terminal_colors   # (fg, bg) under claude, the theme has none
         self.banner = banner
         self.ui = ui
         self.dry = dry_run
@@ -114,10 +117,17 @@ class App:
         # Ctrl+C goes to the whole terminal process group: ignore it here while
         # claude runs, or claude's own Ctrl+C presses would kill the menu.
         old = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        recolor = self.terminal_colors is not None and sys.stdout.isatty()
         try:
+            if recolor:
+                sys.stdout.write(set_terminal_colors(*self.terminal_colors))
+                sys.stdout.flush()
             subprocess.run([claude, *args], cwd=cwd,
                            preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         finally:
+            if recolor:
+                sys.stdout.write(RESET_TERMINAL_COLORS)
+                sys.stdout.flush()
             signal.signal(signal.SIGINT, old)
 
     # ---- actions -----------------------------------------------------

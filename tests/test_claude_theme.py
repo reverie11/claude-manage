@@ -59,3 +59,11 @@ def test_selection_has_its_own_setting(tmp_path):
     assert claude["selectionBg"] == "#5d5d5d"                              # from the root
     newt, claude = resolve({"palette": "claude", "claude.selectionBg": "#123456"}, [])
     assert claude_theme.build(newt, claude, "x")["overrides"]["selectionBg"] == "#123456"
+
+
+def test_truecolor_inside_tmux():
+    tmux = {"TMUX": "/tmp/tmux-1000/default,1,0", "COLORTERM": "truecolor"}
+    assert claude_theme.program_env(tmux)["CLAUDE_CODE_TMUX_TRUECOLOR"] == "1"
+    assert claude_theme.program_env({**tmux, "CLAUDE_CODE_TMUX_TRUECOLOR": "0"}) is None
+    assert claude_theme.program_env({"COLORTERM": "truecolor"}) is None   # no tmux
+    assert claude_theme.program_env({"TMUX": "x"}) is None                # 256 colors only

@@ -14,7 +14,7 @@ import sys
 import termios
 import time
 import tty
-from typing import Callable, List, Optional, Sequence, Tuple, TypeVar, Union
+from typing import Callable, List, Mapping, Optional, Sequence, Tuple, TypeVar, Union
 
 from .claude_theme import RESET_TERMINAL_COLORS, set_terminal_colors
 
@@ -206,7 +206,8 @@ class Whiptail:
             self._tty_write(ALT_ON.decode() + self._screen_colors())
 
     def run_program(self, args: List[str], cwd: str, before: str = "", after: str = "",
-                    preexec_fn: Optional[Callable[[], None]] = None) -> int:
+                    preexec_fn: Optional[Callable[[], None]] = None,
+                    env: Optional[Mapping[str, str]] = None) -> int:
         """Run a full-screen program (claude) on cm's screen; its exit status.
 
         It reads the keyboard directly; only its output goes through a pty of
@@ -214,7 +215,7 @@ class Whiptail:
         go out when it starts drawing, `after` once it's done.
         """
         if not (sys.stdin.isatty() and sys.stdout.isatty()):
-            return subprocess.run(args, cwd=cwd, preexec_fn=preexec_fn).returncode
+            return subprocess.run(args, cwd=cwd, preexec_fn=preexec_fn, env=env).returncode
         stdout = sys.stdout.fileno()
         self._enter_screen()
         master, slave = pty.openpty()
@@ -239,7 +240,7 @@ class Whiptail:
         screen_filter = _ProgramScreen(start=before.encode())
         try:
             p = subprocess.Popen(args, cwd=cwd, stdout=slave, stderr=slave,
-                                 preexec_fn=preexec_fn)
+                                 preexec_fn=preexec_fn, env=env)
             os.close(slave)
             slave = -1
             while True:

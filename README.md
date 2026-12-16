@@ -164,6 +164,10 @@ terminal's. So while a session started from `cm` runs, `cm` sets the
 terminal's own text and background colors to the palette's `window` colors
 (escape sequences OSC 10/11; tmux 3.3+ applies them to the pane) and resets
 them to the terminal's defaults when it exits (OSC 110/111).
+Inside tmux Claude Code rounds colors to the 256-color palette, so a hex
+color comes out as its nearest neighbor (#5e81ac as a cyan); when
+`COLORTERM` is `truecolor` or `24bit`, `cm` starts Claude with
+`CLAUDE_CODE_TMUX_TRUECOLOR=1` (unless already set) so it keeps exact colors.
 `claude_theme = no` in the config turns all of this off.
 
 A typo in a palette or element name, or a color that isn't hex, stops `cm`

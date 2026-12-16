@@ -7,7 +7,7 @@ import signal
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from . import procs
-from .claude_theme import RESET_TERMINAL_COLORS, set_terminal_colors, settings_arg
+from .claude_theme import RESET_TERMINAL_COLORS, program_env, set_terminal_colors, settings_arg
 from .store import ClaudeHome, Session, human, short
 
 
@@ -122,7 +122,8 @@ class App:
             self.ui.run_program([claude, *args], cwd,
                                 before=set_terminal_colors(*colors) if colors else "",
                                 after=RESET_TERMINAL_COLORS if colors else "",
-                                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+                                preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL),
+                                env=program_env(os.environ))
         finally:
             signal.signal(signal.SIGINT, old)
 

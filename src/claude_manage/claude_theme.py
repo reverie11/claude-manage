@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Dict, Mapping, Tuple
+from typing import Dict, Mapping, Optional, Tuple
 
 # Claude token -> (palette element, 0 = foreground / 1 = background)
 MAPPING = {
@@ -83,3 +83,17 @@ def set_terminal_colors(fg: str, bg: str) -> str:
 
 
 RESET_TERMINAL_COLORS = "\033]110\033\\\033]111\033\\"
+
+
+def program_env(environ: Mapping[str, str]) -> Optional[Dict[str, str]]:
+    """The environment for claude, or None to inherit it unchanged.
+
+    Inside tmux Claude Code rounds every color to the 256-color palette
+    (#5e81ac turns into a cyan) unless CLAUDE_CODE_TMUX_TRUECOLOR is set.
+    When the terminal says it takes 24-bit color (COLORTERM), as cm's own hex
+    colors need anyway, it is set, unless the user already set it.
+    """
+    if (environ.get("TMUX") and "CLAUDE_CODE_TMUX_TRUECOLOR" not in environ
+            and environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")):
+        return {**environ, "CLAUDE_CODE_TMUX_TRUECOLOR": "1"}
+    return None

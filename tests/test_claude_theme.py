@@ -47,3 +47,15 @@ def test_write_only_when_changed(tmp_path):
     claude_theme.write(tmp_path, "Nord 2", {**theme, "base": "light"})
     assert json.loads(f.read_text())["base"] == "light"
     assert claude_theme.settings_arg(slug) == '{"theme": "custom:cm-nord-2"}'
+
+
+def test_selection_has_its_own_setting(tmp_path):
+    for name in ("dark", "claude"):
+        newt, claude = resolve({"palette": name}, [])
+        o = claude_theme.build(newt, claude, name)["overrides"]
+        assert o["selectionBg"] != o["userMessageBackground"]
+    (tmp_path / "plain.conf").write_text("actlistbox = #000000,#88c0d0\n")   # no base
+    newt, claude = resolve({"palette": "plain"}, [tmp_path])
+    assert claude["selectionBg"] == "#5d5d5d"                              # from the root
+    newt, claude = resolve({"palette": "claude", "claude.selectionBg": "#123456"}, [])
+    assert claude_theme.build(newt, claude, "x")["overrides"]["selectionBg"] == "#123456"

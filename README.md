@@ -145,7 +145,8 @@ colors from the palette:
 | `promptBorder`, `bashBorder` | `border` foreground |
 | `text` | `window` foreground |
 | `inactive`, `subtle` | `disentry` foreground |
-| `userMessageBackground`, `selectionBg` | `entry` background |
+| `userMessageBackground` | `entry` background |
+| `selectionBg` | its own `claude.selectionBg` line (bundled palettes set one) |
 
 and the base is `dark` or `light` after the `root` background. Anything else
 (success, error, warning, diffs, ...) keeps Claude Code's own color unless a

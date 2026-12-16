@@ -138,8 +138,9 @@ def resolve(cfg: Mapping[str, str], dirs: Sequence[Path] = ()) -> Optional[Tuple
         return None
     colors, claude = _read(ROOT)
     if name:
-        more, claude = load_both(name, dirs)
+        more, mine = load_both(name, dirs)
         colors.update(more)
+        claude.update(mine)
     for element, value in lines.items():
         colors[element] = _color("config", element, value)
     for key, value in extra.items():

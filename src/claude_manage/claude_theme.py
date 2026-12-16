@@ -28,7 +28,6 @@ MAPPING = {
     "inactive": ("disentry", 0),
     "subtle": ("disentry", 0),
     "userMessageBackground": ("entry", 1),
-    "selectionBg": ("entry", 1),
 }
 
 

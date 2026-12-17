@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
-from . import __version__, banner, claude_theme, config, palette
+from . import __version__, banner, claude_theme, config, theme
 from .app import App
 from .store import ClaudeHome
 from .ui import Whiptail
@@ -28,22 +28,22 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     cfg = config.load()
     home = ClaudeHome(args.claude_dir)
-    colors, theme, term_colors, screen_colors = None, None, None, None
+    colors, slug, term_colors, screen_colors = None, None, None, None
     try:
-        resolved = palette.resolve(cfg, [config.config_dir() / "palettes"])
+        resolved = theme.resolve(cfg, [config.config_dir() / "themes"])
     except ValueError as e:
         print(f"cm: {e}", file=sys.stderr)
         return 1
     if resolved:
         newt, claude = resolved
-        if cfg.get("palette", "").strip() or any(k.startswith("color.") for k in cfg):
-            colors = palette.to_newt(newt)
+        if cfg.get("theme", "").strip() or any(k.startswith("color.") for k in cfg):
+            colors = theme.to_newt(newt)
             fg, bg = newt["root"].split(",")
             screen_colors = (fg, bg)
         if cfg.get("claude_theme", "yes").lower() not in ("no", "false", "off", "0"):
-            name = cfg.get("palette", "").strip().lower() or "custom"
+            name = cfg.get("theme", "").strip().lower() or "custom"
             try:
-                theme = claude_theme.write(home.root / "themes", name,
+                slug = claude_theme.write(home.root / "themes", name,
                                            claude_theme.build(newt, claude, f"cm: {name}"))
                 term_colors = claude_theme.terminal_colors(newt)
             except OSError as e:
@@ -56,7 +56,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     font = banner.resolve_font(cfg["font"], [config.config_dir() / "fonts", config.config_dir()])
     art = banner.render("Claude\nManage", font)
     try:
-        App(home, ui, dry_run=args.dry_run, banner=art, claude_theme=theme,
+        App(home, ui, dry_run=args.dry_run, banner=art, claude_theme=slug,
             terminal_colors=term_colors).run()
     except KeyboardInterrupt:
         return 130

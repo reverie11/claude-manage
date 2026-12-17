@@ -1,10 +1,10 @@
-"""Color palettes for whiptail, passed to it as NEWT_COLORS.
+"""Color themes for whiptail, passed to it as NEWT_COLORS.
 
-A palette is a file NAME.conf of `element = #foreground,#background` lines,
-optionally on top of another palette, `base = NAME`, and optionally
-`claude.TOKEN = #color` lines for Claude Code's theme (see claude_theme). Palettes in the user's
+A theme is a file NAME.conf of `element = #foreground,#background` lines,
+optionally on top of another theme, `base = NAME`, and optionally
+`claude.TOKEN = #color` lines for Claude Code's theme (see claude_theme). Themes in the user's
 directories win over the bundled ones of the same name. Colors are hex only,
-and the bundled dark palette, which sets every element, is always underneath:
+and the bundled dark theme, which sets every element, is always underneath:
 no element is left to the terminal's theme.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from typing import Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 from . import config
 
-BUNDLED = Path(__file__).parent / "palettes"
+BUNDLED = Path(__file__).parent / "themes"
 
 # What newt lets you color.
 ELEMENTS = (
@@ -42,7 +42,7 @@ _TOKENS = {t.lower(): t for t in CLAUDE_TOKENS}   # config keys are lowercased
 
 Colors = Dict[str, str]
 
-ROOT = BUNDLED / "dark.conf"   # sets every element; under every palette
+ROOT = BUNDLED / "dark.conf"   # sets every element; under every theme
 _HEX = re.compile(r"#(?:[0-9a-f]{3}){1,2}")
 
 
@@ -96,18 +96,18 @@ def _claude_color(where: str, key: str, value: str) -> Tuple[str, str]:
 
 
 def load(name: str, dirs: Sequence[Path] = ()) -> Colors:
-    """The colors of palette `name`, element -> "#fg,#bg"."""
+    """The colors of theme `name`, element -> "#fg,#bg"."""
     return load_both(name, dirs)[0]
 
 
 def load_both(name: str, dirs: Sequence[Path] = (), _seen: tuple = ()) -> Tuple[Colors, Colors]:
-    """(element -> "#fg,#bg", Claude token -> "#color") of palette `name`."""
+    """(element -> "#fg,#bg", Claude token -> "#color") of theme `name`."""
     name = name.strip().lower()
     if name in _seen:
-        raise ValueError(f"palette {name!r}: base loops ({' -> '.join((*_seen, name))})")
+        raise ValueError(f"theme {name!r}: base loops ({' -> '.join((*_seen, name))})")
     f = _find(name, dirs)
     if f is None:
-        raise ValueError(f"unknown palette {name!r} "
+        raise ValueError(f"unknown theme {name!r} "
                          f"(one of: {', '.join(available(dirs))})")
     return _read(f, dirs, (*_seen, name))
 
@@ -126,14 +126,14 @@ def _read(f: Path, dirs: Sequence[Path] = (), seen: tuple = ()) -> Tuple[Colors,
 
 
 def resolve(cfg: Mapping[str, str], dirs: Sequence[Path] = ()) -> Optional[Tuple[Colors, Colors]]:
-    """(every element's "#fg,#bg", Claude token overrides) for the palette and
+    """(every element's "#fg,#bg", Claude token overrides) for the theme and
     the color.* and claude.* settings in cfg; None when none of them is set.
 
     Raises ValueError on a bad setting.
     """
     lines = {k[len("color."):]: v for k, v in cfg.items() if k.startswith("color.")}
     extra = {k: v for k, v in cfg.items() if k.startswith("claude.")}
-    name = cfg.get("palette", "").strip()
+    name = cfg.get("theme", "").strip()
     if not name and not lines and not extra:
         return None
     colors, claude = _read(ROOT)
@@ -150,12 +150,12 @@ def resolve(cfg: Mapping[str, str], dirs: Sequence[Path] = ()) -> Optional[Tuple
 
 
 def newt_colors(cfg: Mapping[str, str], dirs: Sequence[Path] = ()) -> Optional[str]:
-    """NEWT_COLORS for the palette and color.* settings in cfg.
+    """NEWT_COLORS for the theme and color.* settings in cfg.
 
-    None (no palette, no color.* lines) means whiptail's own colors.
+    None (no theme, no color.* lines) means whiptail's own colors.
     Raises ValueError on a bad setting.
     """
-    if not cfg.get("palette", "").strip() and not any(k.startswith("color.") for k in cfg):
+    if not cfg.get("theme", "").strip() and not any(k.startswith("color.") for k in cfg):
         return None
     colors, _ = resolve(cfg, dirs)
     return to_newt(colors)

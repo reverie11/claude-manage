@@ -89,31 +89,31 @@ figlet or the font is missing, or when the terminal is too small for it.
 ### Colors
 
 ```ini
-palette = claude                    # dark, claude, or your own
+theme = claude                    # dark, claude, or your own
 color.title = #ffffff,#1e1e1e       # optional: change single elements on top
 ```
 
-Without `palette` or `color.` lines whiptail keeps its own colors (and
+Without `theme` or `color.` lines whiptail keeps its own colors (and
 `$NEWT_COLORS`). `dark` is neutral grays, `claude` is `dark` with Claude's
 orange `#d97757`.
 
-**Your own palette**: a file `~/.config/claude-manage/palettes/NAME.conf`,
-used with `palette = NAME`:
+**Your own theme**: a file `~/.config/claude-manage/themes/NAME.conf`,
+used with `theme = NAME`:
 
 ```ini
 # ocean: blue accents
-base = dark                         # optional: start from another palette
+base = dark                         # optional: start from another theme
 title         = #5fafff,#1e1e1e
 border        = #00afff,#1e1e1e
 actsellistbox = #000000,#5fafff
 ```
 
 Each line is `element = #foreground,#background`, in hex (`#rrggbb` or
-`#rgb`). Elements that neither the palette nor its base set are taken from
+`#rgb`). Elements that neither the theme nor its base set are taken from
 the bundled `dark`, which sets them all, so every color on screen is one you
-chose and none comes from the terminal's theme. A palette with the name of a
-bundled one replaces it; to start from a bundled palette, copy it from
-`src/claude_manage/palettes/`.
+chose and none comes from the terminal's theme. A theme with the name of a
+bundled one replaces it; to start from a bundled theme, copy it from
+`src/claude_manage/themes/`.
 
 Hex colors need a terminal with 24-bit color; `cm` tells whiptail it has
 one (`COLORTERM=truecolor`). Under tmux, its `terminal-features` (or
@@ -132,13 +132,13 @@ Elements:
 | `compactbutton` | `<Ok>` `<Cancel>` |
 | `listbox`, `actlistbox`, `button`, `actbutton`, `label`, `acttextbox`, `roottext`, `helpline`, `emptyscale`, `fullscale` | other newt widgets |
 
-**Claude Code follows the palette.** Sessions started from `cm` use a Claude
-Code theme made from it: `cm` writes `~/.claude/themes/cm-<palette>.json` and
-starts `claude --settings '{"theme": "custom:cm-<palette>"}'`. Plain `claude`
+**Claude Code follows the cm theme.** Sessions started from `cm` use a Claude
+Code theme made from it: `cm` writes `~/.claude/themes/cm-<theme>.json` and
+starts `claude --settings '{"theme": "custom:cm-<theme>"}'`. Plain `claude`
 and the `theme` in your Claude settings are left alone. The theme takes its
-colors from the palette:
+colors from the theme:
 
-| Claude Code | palette |
+| Claude Code | cm theme |
 |---|---|
 | `claude` (accent), `permission`, `suggestion` | `actlistbox` background |
 | `inverseText` | `actlistbox` foreground |
@@ -146,11 +146,11 @@ colors from the palette:
 | `text` | `window` foreground |
 | `inactive`, `subtle` | `disentry` foreground |
 | `userMessageBackground` | `entry` background |
-| `selectionBg` | its own `claude.selectionBg` line (bundled palettes set one) |
+| `selectionBg` | its own `claude.selectionBg` line (bundled themes set one) |
 
 and the base is `dark` or `light` after the `root` background. Anything else
 (success, error, warning, diffs, ...) keeps Claude Code's own color unless a
-`claude.TOKEN = #color` line sets it, in a palette or in the config:
+`claude.TOKEN = #color` line sets it, in a theme or in the config:
 
 ```
 claude.success = #a3be8c
@@ -161,7 +161,7 @@ Token names are Claude Code's
 ([list](https://code.claude.com/docs/en/terminal-config.md#create-a-custom-theme)).
 A Claude Code theme has no screen background: Claude Code draws on the
 terminal's. So while a session started from `cm` runs, `cm` sets the
-terminal's own text and background colors to the palette's `window` colors
+terminal's own text and background colors to the theme's `window` colors
 (escape sequences OSC 10/11; tmux 3.3+ applies them to the pane) and resets
 them to the terminal's defaults when it exits (OSC 110/111).
 Inside tmux Claude Code rounds colors to the 256-color palette, so a hex
@@ -170,7 +170,7 @@ color comes out as its nearest neighbor (#5e81ac as a cyan); when
 `CLAUDE_CODE_TMUX_TRUECOLOR=1` (unless already set) so it keeps exact colors.
 `claude_theme = no` in the config turns all of this off.
 
-A typo in a palette or element name, or a color that isn't hex, stops `cm`
+A typo in a theme or element name, or a color that isn't hex, stops `cm`
 with an error naming it.
 
 ## Layout
@@ -183,8 +183,8 @@ with an error naming it.
 | `app.py` | the menu and its actions |
 | `banner.py` | figlet banner, font lookup |
 | `config.py` | reads `~/.config/claude-manage/config` |
-| `palette.py` | color palettes (`palettes/*.conf`), `NEWT_COLORS` for whiptail |
-| `claude_theme.py` | Claude Code theme made from the palette |
+| `theme.py` | color themes (`themes/*.conf`), `NEWT_COLORS` for whiptail |
+| `claude_theme.py` | Claude Code theme made from the cm theme |
 | `cli.py` | `cm` entry point |
 
 ## Tests

@@ -1,4 +1,4 @@
-"""A Claude Code terminal theme made from cm's palette.
+"""A Claude Code terminal theme made from cm's theme.
 
 Claude Code reads custom themes from <claude dir>/themes/<slug>.json:
 {"name": ..., "base": "dark" | "light" | ..., "overrides": {token: "#rrggbb"}},
@@ -8,7 +8,7 @@ setting is left alone.
 
 A theme has no screen background: Claude Code draws on the terminal's. So
 while such a session runs, cm also sets the terminal's own default colors
-(OSC 10/11) to the palette's window colors, and resets them after (OSC 110/111).
+(OSC 10/11) to the cm theme's window colors, and resets them after (OSC 110/111).
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ import json
 from pathlib import Path
 from typing import Dict, Mapping, Optional, Tuple
 
-# Claude token -> (palette element, 0 = foreground / 1 = background)
+# Claude token -> (cm theme element, 0 = foreground / 1 = background)
 MAPPING = {
     "claude": ("actlistbox", 1),
     "permission": ("actlistbox", 1),
@@ -37,7 +37,7 @@ def _luminance(color: str) -> float:
 
 
 def build(colors: Mapping[str, str], claude: Mapping[str, str], label: str) -> Dict:
-    """The theme for resolved palette colors (element -> "#fg,#bg") and
+    """The Claude Code theme for resolved cm theme colors (element -> "#fg,#bg") and
     explicit claude.* colors (token -> "#color"), which win."""
     overrides = {token: colors[el].split(",")[side] for token, (el, side) in MAPPING.items()}
     overrides.update(claude)
@@ -47,10 +47,10 @@ def build(colors: Mapping[str, str], claude: Mapping[str, str], label: str) -> D
             "overrides": dict(sorted(overrides.items()))}
 
 
-def write(themes_dir: Path, palette_name: str, theme: Mapping) -> str:
-    """Save the theme as cm-<palette>.json; return its slug. The file is only
+def write(themes_dir: Path, theme_name: str, theme: Mapping) -> str:
+    """Save the theme as cm-<theme>.json; return its slug. The file is only
     rewritten when it changes: Claude Code watches the folder."""
-    slug = "cm-" + "".join(c if c.isalnum() or c in "-_" else "-" for c in palette_name.lower())
+    slug = "cm-" + "".join(c if c.isalnum() or c in "-_" else "-" for c in theme_name.lower())
     f = Path(themes_dir) / f"{slug}.json"
     text = json.dumps(theme, indent=2) + "\n"
     try:

@@ -184,9 +184,9 @@ def test_long_names_and_projects_are_cut_to_fit(fake, tmp_path):
     assert len(row) <= 120 - 12 and "…" in row.split("|")[0] and row.endswith("p" * 10)
 
 
-def test_claude_runs_on_the_palette_background(fake, tmp_path, fake_claude):
-    """claude runs with the palette's terminal colors, reset after; without a
-    palette, the terminal's colors are left alone."""
+def test_claude_runs_on_the_theme_background(fake, tmp_path, fake_claude):
+    """claude runs with the theme's terminal colors, reset after; without a
+    theme, the terminal's colors are left alone."""
     ui = FakeUI()
     App(fake.home, ui, start_dir=str(tmp_path),
         terminal_colors=("#d0d0d0", "#1e1e1e")).run_claude([], str(tmp_path))

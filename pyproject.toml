@@ -20,7 +20,7 @@ cm = "claude_manage.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-claude_manage = ["fonts/*.flf", "palettes/*.conf"]
+claude_manage = ["fonts/*.flf", "themes/*.conf"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
